@@ -105,8 +105,6 @@ func load_world() -> bool:
             if cell.x >= 0 and cell.x < WORLD_SIZE and cell.y >= 0 and cell.y < WORLD_HEIGHT and cell.z >= 0 and cell.z < WORLD_SIZE and block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
                 loaded_blocks[cell] = block_type
 
-    if loaded_blocks.is_empty():
-        return false
     blocks = loaded_blocks
     world_seed = int(parsed.get("seed", world_seed))
     selected_block_type = int(parsed.get("selected_block", BLOCK_GRASS))
