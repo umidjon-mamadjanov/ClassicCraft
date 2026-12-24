@@ -131,12 +131,12 @@ func _rotate_view(relative: Vector2) -> void:
     camera.rotation.x = pitch
 
 func _process(_delta: float) -> void:
-    var world := get_parent()
+    var world: Node = get_parent()
     if Input.is_action_just_pressed("save_world"):
-        world.save_world()
+        world.call("save_world")
     if Input.is_action_just_pressed("load_world"):
-        if world.load_world():
-            world.rebuild_world()
+        if bool(world.call("load_world")):
+            world.call("rebuild_world")
     if Input.is_action_just_pressed("break_block"):
         _interact_with_block(false)
     if Input.is_action_just_pressed("place_block"):
@@ -148,11 +148,11 @@ func _interact_with_block(placing: bool) -> void:
         return
     var hit_position := block_ray.get_collision_point()
     var hit_normal := block_ray.get_collision_normal()
-    var world := get_parent()
+    var world: Node = get_parent()
     if placing:
-        world.place_block(hit_position, hit_normal, global_position)
+        world.call("place_block", hit_position, hit_normal, global_position)
     else:
-        world.break_block(hit_position, hit_normal)
+        world.call("break_block", hit_position, hit_normal)
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
