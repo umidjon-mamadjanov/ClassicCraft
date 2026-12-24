@@ -19,7 +19,8 @@ var chunk_nodes: Dictionary = {}
 
 func _ready() -> void:
     _create_environment()
-    _generate_world()
+    if not load_world():
+        _generate_world()
     _build_all_chunks()
     _spawn_player()
 
@@ -59,6 +60,54 @@ func _generate_world() -> void:
                 elif y >= surface_y - 3:
                     block_type = BLOCK_DIRT
                 blocks[Vector3i(x, y, z)] = block_type
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+        save_world()
+
+func save_world() -> bool:
+    var records: Array = []
+    for cell in blocks.keys():
+        var block_position: Vector3i = cell
+        records.append([block_position.x, block_position.y, block_position.z, int(blocks[cell])])
+
+    var payload := {
+        "format": 1,
+        "seed": world_seed,
+        "blocks": records
+    }
+    var file := FileAccess.open("user://classiccraft_world.json", FileAccess.WRITE)
+    if file == null:
+        push_error("ClassicCraft: could not open world save file.")
+        return false
+    file.store_string(JSON.stringify(payload))
+    file.close()
+    return true
+
+func load_world() -> bool:
+    if not FileAccess.file_exists("user://classiccraft_world.json"):
+        return false
+    var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://classiccraft_world.json"))
+    if not parsed is Dictionary or int(parsed.get("format", 0)) != 1:
+        push_warning("ClassicCraft: save file is invalid or uses an unsupported format.")
+        return false
+    var records: Variant = parsed.get("blocks", [])
+    if not records is Array:
+        return false
+
+    var loaded_blocks: Dictionary = {}
+    for record in records:
+        if record is Array and record.size() == 4:
+            var cell := Vector3i(int(record[0]), int(record[1]), int(record[2]))
+            var block_type := int(record[3])
+            if cell.x >= 0 and cell.x < WORLD_SIZE and cell.y >= 0 and cell.y < WORLD_HEIGHT and cell.z >= 0 and cell.z < WORLD_SIZE and block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
+                loaded_blocks[cell] = block_type
+
+    if loaded_blocks.is_empty():
+        return false
+    blocks = loaded_blocks
+    world_seed = int(parsed.get("seed", world_seed))
+    return true
 
 func _build_all_chunks() -> void:
     for cx in range(ceili(float(WORLD_SIZE) / CHUNK_SIZE)):
