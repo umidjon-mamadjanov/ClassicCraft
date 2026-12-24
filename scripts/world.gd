@@ -107,18 +107,19 @@ func _generate_terrain() -> void:
     add_child(body)
 
 func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+    # Reverse winding so the generated normals face outwards (including the top).
     st.set_color(color)
     st.add_vertex(a)
-    st.set_color(color)
-    st.add_vertex(b)
-    st.set_color(color)
-    st.add_vertex(c)
-    st.set_color(color)
-    st.add_vertex(a)
-    st.set_color(color)
-    st.add_vertex(c)
     st.set_color(color)
     st.add_vertex(d)
+    st.set_color(color)
+    st.add_vertex(c)
+    st.set_color(color)
+    st.add_vertex(a)
+    st.set_color(color)
+    st.add_vertex(c)
+    st.set_color(color)
+    st.add_vertex(b)
 
 func _spawn_player() -> void:
     var player := CharacterBody3D.new()
