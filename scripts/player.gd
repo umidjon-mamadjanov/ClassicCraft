@@ -95,13 +95,13 @@ func _create_mobile_controls() -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     mobile_ui.add_child(root)
 
-    _add_touch_hold_button(root, "▲", Vector2(92, -206), "forward")
+    _add_touch_hold_button(root, "▲", Vector2(92, -238), "forward")
     _add_touch_hold_button(root, "▼", Vector2(92, -82), "backward")
-    _add_touch_hold_button(root, "◀", Vector2(24, -144), "left")
-    _add_touch_hold_button(root, "▶", Vector2(160, -144), "right")
-    _add_touch_action_button(root, "BREAK", Vector2(-128, -250), Vector2(104, 52), false)
-    _add_touch_action_button(root, "PLACE", Vector2(-128, -190), Vector2(104, 52), true)
-    _add_touch_hold_button(root, "▲", Vector2(-116, -116), "jump", true)
+    _add_touch_hold_button(root, "◀", Vector2(20, -160), "left")
+    _add_touch_hold_button(root, "▶", Vector2(184, -160), "right")
+    _add_touch_action_button(root, "BREAK", Vector2(-148, -260), Vector2(124, 68), false)
+    _add_touch_action_button(root, "PLACE", Vector2(-148, -184), Vector2(124, 68), true)
+    _add_touch_hold_button(root, "▲", Vector2(-128, -104), "jump", true)
 
     var pause_button := Button.new()
     pause_button.text = "Ⅱ"
@@ -139,8 +139,8 @@ func _style_touch_button(button: Button, font_size: int = 24) -> void:
 func _add_touch_hold_button(root: Control, label_text: String, offset: Vector2, action: String, right_side: bool = false) -> void:
     var button := Button.new()
     button.text = label_text
-    button.custom_minimum_size = Vector2(64, 64) if action != "jump" else Vector2(82, 82)
-    _style_touch_button(button, 28 if action != "jump" else 34)
+    button.custom_minimum_size = Vector2(88, 88) if action != "jump" else Vector2(104, 104)
+    _style_touch_button(button, 36 if action != "jump" else 42)
     button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if right_side else Control.PRESET_BOTTOM_LEFT)
     button.offset_left = offset.x
     button.offset_top = offset.y
@@ -148,6 +148,7 @@ func _add_touch_hold_button(root: Control, label_text: String, offset: Vector2, 
     button.offset_bottom = offset.y + button.custom_minimum_size.y
     button.button_down.connect(_set_mobile_hold.bind(action, true))
     button.button_up.connect(_set_mobile_hold.bind(action, false))
+    button.mouse_exited.connect(_set_mobile_hold.bind(action, false))
     root.add_child(button)
 
 func _set_mobile_hold(action: String, pressed: bool) -> void:
@@ -162,27 +163,29 @@ func _add_touch_action_button(root: Control, label_text: String, offset: Vector2
     var button := Button.new()
     button.text = label_text
     button.custom_minimum_size = button_size
-    _style_touch_button(button, 15)
+    _style_touch_button(button, 18)
     button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
     button.offset_left = offset.x
     button.offset_top = offset.y
     button.offset_right = offset.x + button_size.x
     button.offset_bottom = offset.y + button_size.y
     button.pressed.connect(_interact_with_block.bind(placing))
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
     root.add_child(button)
 
 func _create_first_person_arm() -> void:
     var arm_root := Node3D.new()
     arm_root.name = "FirstPersonRightArm"
-    arm_root.position = Vector3(0.48, -0.43, -0.72)
-    arm_root.rotation_degrees = Vector3(-8.0, -12.0, -24.0)
+    arm_root.position = Vector3(0.52, -0.57, -0.92)
+    arm_root.rotation_degrees = Vector3(0.0, -4.0, -9.0)
+    arm_root.scale = Vector3(0.72, 0.72, 0.72)
     camera.add_child(arm_root)
 
     var sleeve := MeshInstance3D.new()
     var sleeve_mesh := BoxMesh.new()
-    sleeve_mesh.size = Vector3(0.19, 0.42, 0.19)
+    sleeve_mesh.size = Vector3(0.18, 0.38, 0.18)
     sleeve.mesh = sleeve_mesh
-    sleeve.position = Vector3(0.0, -0.02, 0.0)
+    sleeve.position = Vector3(0.0, -0.08, 0.0)
     var sleeve_material := StandardMaterial3D.new()
     sleeve_material.albedo_color = Color(0.08, 0.38, 0.82)
     sleeve_material.roughness = 1.0
@@ -192,9 +195,9 @@ func _create_first_person_arm() -> void:
 
     var hand := MeshInstance3D.new()
     var hand_mesh := BoxMesh.new()
-    hand_mesh.size = Vector3(0.19, 0.19, 0.19)
+    hand_mesh.size = Vector3(0.18, 0.18, 0.18)
     hand.mesh = hand_mesh
-    hand.position = Vector3(0.0, 0.27, -0.005)
+    hand.position = Vector3(0.0, 0.20, -0.005)
     var hand_material := StandardMaterial3D.new()
     hand_material.albedo_color = Color(0.78, 0.56, 0.39)
     hand_material.roughness = 1.0
@@ -453,7 +456,7 @@ func _create_hotbar() -> void:
     var slot_names := ["GRASS", "DIRT", "STONE", "", "", "", "", "", ""]
     for index in range(9):
         var button := Button.new()
-        button.custom_minimum_size = Vector2(68, 56)
+        button.custom_minimum_size = Vector2(72, 62)
         button.focus_mode = Control.FOCUS_NONE
         button.add_theme_font_size_override("font_size", 11)
         button.text = "%d\n%s" % [index + 1, slot_names[index] if not slot_names[index].is_empty() else "—"]
