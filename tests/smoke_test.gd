@@ -5,6 +5,7 @@ func _initialize() -> void:
     call_deferred("_run_tests")
 
 func _run_tests() -> void:
+    GameSession.create_world("Integration Test", 2009)
     var world = load("res://scripts/world.gd").new()
     root.add_child(world)
     await process_frame
