@@ -1,15 +1,26 @@
 extends Node3D
-## First playable terrain prototype. The world is generated locally and needs no server.
+## Offline, seed-based voxel world. Blocks are stored locally in memory and rendered by chunk.
 
 const WORLD_SIZE := 32
-const PLAYER_SCENE := preload("res://scripts/player.gd")
+const WORLD_HEIGHT := 24
+const CHUNK_SIZE := 16
+const PLAYER_SCRIPT := preload("res://scripts/player.gd")
+
+const BLOCK_AIR := 0
+const BLOCK_GRASS := 1
+const BLOCK_DIRT := 2
+const BLOCK_STONE := 3
 
 @export var world_seed: int = 2009
 @export_range(0.0, 1.0, 0.01) var terrain_roughness := 0.32
 
+var blocks: Dictionary = {}
+var chunk_nodes: Dictionary = {}
+
 func _ready() -> void:
     _create_environment()
-    _generate_terrain()
+    _generate_world()
+    _build_all_chunks()
     _spawn_player()
 
 func _create_environment() -> void:
@@ -30,100 +41,160 @@ func _create_environment() -> void:
     world_environment.environment = environment
     add_child(world_environment)
 
-func _height_at(noise: FastNoiseLite, x: int, z: int) -> int:
-    var sample := noise.get_noise_2d(float(x), float(z))
-    return 4 + int(round((sample + 1.0) * 3.5))
-
-func _generate_terrain() -> void:
+func _generate_world() -> void:
     var noise := FastNoiseLite.new()
     noise.seed = world_seed
     noise.frequency = terrain_roughness * 0.035
     noise.fractal_octaves = 3
     noise.fractal_gain = 0.48
 
-    var heights: Array = []
     for x in range(WORLD_SIZE):
-        var column: Array[int] = []
         for z in range(WORLD_SIZE):
-            column.append(_height_at(noise, x, z))
-        heights.append(column)
+            var sample := noise.get_noise_2d(float(x), float(z))
+            var surface_y := 4 + int(round((sample + 1.0) * 3.5))
+            for y in range(surface_y + 1):
+                var block_type := BLOCK_STONE
+                if y == surface_y:
+                    block_type = BLOCK_GRASS
+                elif y >= surface_y - 3:
+                    block_type = BLOCK_DIRT
+                blocks[Vector3i(x, y, z)] = block_type
 
+func _build_all_chunks() -> void:
+    for cx in range(ceili(float(WORLD_SIZE) / CHUNK_SIZE)):
+        for cz in range(ceili(float(WORLD_SIZE) / CHUNK_SIZE)):
+            _rebuild_chunk(Vector2i(cx, cz))
+
+func _rebuild_chunk(chunk_coord: Vector2i) -> void:
+    if chunk_nodes.has(chunk_coord):
+        var old_node: Node3D = chunk_nodes[chunk_coord]
+        chunk_nodes.erase(chunk_coord)
+        old_node.free()
+
+    var origin_x := chunk_coord.x * CHUNK_SIZE
+    var origin_z := chunk_coord.y * CHUNK_SIZE
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-    var grass := Color(0.34, 0.64, 0.25)
-    var dirt := Color(0.43, 0.29, 0.17)
-    var stone := Color(0.48, 0.49, 0.50)
+    for x in range(origin_x, mini(origin_x + CHUNK_SIZE, WORLD_SIZE)):
+        for z in range(origin_z, mini(origin_z + CHUNK_SIZE, WORLD_SIZE)):
+            for y in range(WORLD_HEIGHT):
+                var cell := Vector3i(x, y, z)
+                if not blocks.has(cell):
+                    continue
+                _append_block_faces(surface, cell, int(blocks[cell]))
 
-    for x in range(WORLD_SIZE):
-        for z in range(WORLD_SIZE):
-            var h: int = heights[x][z]
-            var top_color := grass if h >= 4 else stone
+    var mesh := surface.commit()
+    if mesh == null or mesh.get_surface_count() == 0:
+        return
 
-            # Top face.
-            _add_quad(surface,
-                Vector3(x, h, z),
-                Vector3(x + 1, h, z),
-                Vector3(x + 1, h, z + 1),
-                Vector3(x, h, z + 1),
-                top_color)
-
-            # Exposed sides only: no hidden internal cube faces are rendered.
-            var west: int = heights[maxi(x - 1, 0)][z] if x > 0 else 0
-            var east: int = heights[mini(x + 1, WORLD_SIZE - 1)][z] if x < WORLD_SIZE - 1 else 0
-            var north: int = heights[x][maxi(z - 1, 0)] if z > 0 else 0
-            var south: int = heights[x][mini(z + 1, WORLD_SIZE - 1)] if z < WORLD_SIZE - 1 else 0
-
-            if west < h:
-                _add_quad(surface, Vector3(x, west, z + 1), Vector3(x, west, z),
-                    Vector3(x, h, z), Vector3(x, h, z + 1), dirt)
-            if east < h:
-                _add_quad(surface, Vector3(x + 1, east, z), Vector3(x + 1, east, z + 1),
-                    Vector3(x + 1, h, z + 1), Vector3(x + 1, h, z), dirt)
-            if north < h:
-                _add_quad(surface, Vector3(x, north, z), Vector3(x + 1, north, z),
-                    Vector3(x + 1, h, z), Vector3(x, h, z), dirt)
-            if south < h:
-                _add_quad(surface, Vector3(x + 1, south, z + 1), Vector3(x, south, z + 1),
-                    Vector3(x, h, z + 1), Vector3(x + 1, h, z + 1), dirt)
-
-    surface.generate_normals()
-    var terrain_mesh := surface.commit()
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true
     material.roughness = 1.0
-    terrain_mesh.surface_set_material(0, material)
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    mesh.surface_set_material(0, material)
 
-    var terrain := MeshInstance3D.new()
-    terrain.name = "GeneratedTerrain"
-    terrain.mesh = terrain_mesh
-    add_child(terrain)
+    var chunk_root := Node3D.new()
+    chunk_root.name = "Chunk_%d_%d" % [chunk_coord.x, chunk_coord.y]
+    add_child(chunk_root)
+
+    var mesh_instance := MeshInstance3D.new()
+    mesh_instance.name = "TerrainMesh"
+    mesh_instance.mesh = mesh
+    chunk_root.add_child(mesh_instance)
 
     var body := StaticBody3D.new()
     body.name = "TerrainCollision"
+    body.collision_layer = 1
+    body.collision_mask = 1
     var collision := CollisionShape3D.new()
-    collision.shape = terrain_mesh.create_trimesh_shape()
+    collision.shape = mesh.create_trimesh_shape()
     body.add_child(collision)
-    add_child(body)
+    chunk_root.add_child(body)
 
-func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
-    # Reverse winding so the generated normals face outwards (including the top).
-    st.set_color(color)
-    st.add_vertex(a)
-    st.set_color(color)
-    st.add_vertex(d)
-    st.set_color(color)
-    st.add_vertex(c)
-    st.set_color(color)
-    st.add_vertex(a)
-    st.set_color(color)
-    st.add_vertex(c)
-    st.set_color(color)
-    st.add_vertex(b)
+    chunk_nodes[chunk_coord] = chunk_root
+
+func _append_block_faces(surface: SurfaceTool, cell: Vector3i, block_type: int) -> void:
+    var x := float(cell.x)
+    var y := float(cell.y)
+    var z := float(cell.z)
+    var base_color := _block_color(block_type)
+    var side_color := Color(0.43, 0.29, 0.17) if block_type == BLOCK_GRASS else base_color
+
+    if not blocks.has(cell + Vector3i.UP):
+        _quad(surface, Vector3(x,y+1,z), Vector3(x+1,y+1,z), Vector3(x+1,y+1,z+1), Vector3(x,y+1,z+1), Vector3.UP, base_color)
+    if not blocks.has(cell + Vector3i.DOWN):
+        _quad(surface, Vector3(x,y,z+1), Vector3(x+1,y,z+1), Vector3(x+1,y,z), Vector3(x,y,z), Vector3.DOWN, base_color)
+    if not blocks.has(cell + Vector3i.RIGHT):
+        _quad(surface, Vector3(x+1,y,z), Vector3(x+1,y,z+1), Vector3(x+1,y+1,z+1), Vector3(x+1,y+1,z), Vector3.RIGHT, side_color)
+    if not blocks.has(cell + Vector3i.LEFT):
+        _quad(surface, Vector3(x,y,z+1), Vector3(x,y,z), Vector3(x,y+1,z), Vector3(x,y+1,z+1), Vector3.LEFT, side_color)
+    if not blocks.has(cell + Vector3i.FORWARD):
+        _quad(surface, Vector3(x+1,y,z+1), Vector3(x,y,z+1), Vector3(x,y+1,z+1), Vector3(x+1,y+1,z+1), Vector3.FORWARD, side_color)
+    if not blocks.has(cell + Vector3i.BACK):
+        _quad(surface, Vector3(x,y,z), Vector3(x+1,y,z), Vector3(x+1,y+1,z), Vector3(x,y+1,z), Vector3.BACK, side_color)
+
+func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, expected_normal: Vector3, color: Color) -> void:
+    var winding := (b - a).cross(c - a).dot(expected_normal)
+    var vertices: Array[Vector3]
+    if winding >= 0.0:
+        vertices = [a, b, c, a, c, d]
+    else:
+        vertices = [a, d, c, a, c, b]
+    for vertex in vertices:
+        surface.set_color(color)
+        surface.add_vertex(vertex)
+
+func _block_color(block_type: int) -> Color:
+    match block_type:
+        BLOCK_GRASS:
+            return Color(0.34, 0.64, 0.25)
+        BLOCK_DIRT:
+            return Color(0.43, 0.29, 0.17)
+        BLOCK_STONE:
+            return Color(0.48, 0.49, 0.50)
+        _:
+            return Color.WHITE
+
+func break_block(hit_position: Vector3, hit_normal: Vector3) -> void:
+    var cell := Vector3i(floor(hit_position - hit_normal * 0.02))
+    if not blocks.has(cell):
+        return
+    blocks.erase(cell)
+    _refresh_cell_chunks(cell)
+
+func place_block(hit_position: Vector3, hit_normal: Vector3, player_position: Vector3) -> void:
+    var cell := Vector3i(floor(hit_position + hit_normal * 0.02))
+    if cell.y < 0 or cell.y >= WORLD_HEIGHT:
+        return
+    if cell.x < 0 or cell.x >= WORLD_SIZE or cell.z < 0 or cell.z >= WORLD_SIZE:
+        return
+    if blocks.has(cell):
+        return
+    if Vector3(cell) + Vector3(0.5, 0.5, 0.5) is Vector3:
+        var block_center := Vector3(cell) + Vector3(0.5, 0.5, 0.5)
+        if block_center.distance_to(player_position) < 1.15:
+            return
+    blocks[cell] = BLOCK_GRASS
+    _refresh_cell_chunks(cell)
+
+func _refresh_cell_chunks(cell: Vector3i) -> void:
+    var coords: Array[Vector2i] = [Vector2i(cell.x / CHUNK_SIZE, cell.z / CHUNK_SIZE)]
+    if cell.x % CHUNK_SIZE == 0:
+        coords.append(Vector2i(cell.x / CHUNK_SIZE - 1, cell.z / CHUNK_SIZE))
+    elif cell.x % CHUNK_SIZE == CHUNK_SIZE - 1:
+        coords.append(Vector2i(cell.x / CHUNK_SIZE + 1, cell.z / CHUNK_SIZE))
+    if cell.z % CHUNK_SIZE == 0:
+        coords.append(Vector2i(cell.x / CHUNK_SIZE, cell.z / CHUNK_SIZE - 1))
+    elif cell.z % CHUNK_SIZE == CHUNK_SIZE - 1:
+        coords.append(Vector2i(cell.x / CHUNK_SIZE, cell.z / CHUNK_SIZE + 1))
+    for coord in coords:
+        if coord.x >= 0 and coord.y >= 0 and coord.x * CHUNK_SIZE < WORLD_SIZE and coord.y * CHUNK_SIZE < WORLD_SIZE:
+            _rebuild_chunk(coord)
 
 func _spawn_player() -> void:
     var player := CharacterBody3D.new()
-    player.set_script(PLAYER_SCENE)
+    player.set_script(PLAYER_SCRIPT)
     player.name = "Player"
-    player.position = Vector3(WORLD_SIZE / 2.0, 16.0, WORLD_SIZE / 2.0)
+    player.position = Vector3(WORLD_SIZE / 2.0, 18.0, WORLD_SIZE / 2.0)
     add_child(player)
