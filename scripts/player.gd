@@ -304,6 +304,8 @@ func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
         _interact_with_block(false)
     elif action == "place":
         _interact_with_block(true)
+    elif action == "pause":
+        _toggle_pause()
     elif action.begins_with("hotbar_"):
         _select_hotbar_slot(int(action.trim_prefix("hotbar_")))
 
@@ -318,6 +320,8 @@ func _mobile_action_at(position: Vector2, viewport_size: Vector2) -> String:
     var w := viewport_size.x
     var h := viewport_size.y
     # Rectangles mirror the visible controls; touch input is handled before GUI dispatch.
+    if Rect2(Vector2(18, 18), Vector2(54, 48)).has_point(position):
+        return "pause"
     if Rect2(Vector2(92, h - 238), Vector2(88, 88)).has_point(position):
         return "forward"
     if Rect2(Vector2(92, h - 82), Vector2(88, 88)).has_point(position):
