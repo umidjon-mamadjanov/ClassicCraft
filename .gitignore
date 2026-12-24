@@ -1,0 +1,15 @@
+# Godot generated files
+.godot/
+.import/
+export.cfg
+
+# Build output
+build/
+*.apk
+*.aab
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
