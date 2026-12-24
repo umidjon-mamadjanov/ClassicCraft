@@ -32,8 +32,8 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager \
             "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
             "cmdline-tools;latest" \
             "cmake;3.10.2.4988404" \
             "ndk;23.2.8568313"
@@ -77,6 +77,9 @@ jobs:
 
       - name: Import project resources
         run: godot --headless --editor --path . --quit
+
+      - name: Run headless game startup check
+        run: godot --headless --path . --quit-after 5
 
       - name: Export debug APK
         run: |
