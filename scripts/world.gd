@@ -16,6 +16,7 @@ const BLOCK_STONE := 3
 
 var blocks: Dictionary = {}
 var chunk_nodes: Dictionary = {}
+var selected_block_type: int = BLOCK_GRASS
 
 func _ready() -> void:
     _create_environment()
@@ -74,6 +75,7 @@ func save_world() -> bool:
     var payload := {
         "format": 1,
         "seed": world_seed,
+        "selected_block": selected_block_type,
         "blocks": records
     }
     var file := FileAccess.open("user://classiccraft_world.json", FileAccess.WRITE)
@@ -88,16 +90,16 @@ func load_world() -> bool:
     if not FileAccess.file_exists("user://classiccraft_world.json"):
         return false
     var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://classiccraft_world.json"))
-    if not parsed is Dictionary or int(parsed.get("format", 0)) != 1:
+    if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("format", 0)) != 1:
         push_warning("ClassicCraft: save file is invalid or uses an unsupported format.")
         return false
     var records: Variant = parsed.get("blocks", [])
-    if not records is Array:
+    if typeof(records) != TYPE_ARRAY:
         return false
 
     var loaded_blocks: Dictionary = {}
     for record in records:
-        if record is Array and record.size() == 4:
+        if typeof(record) == TYPE_ARRAY and record.size() == 4:
             var cell := Vector3i(int(record[0]), int(record[1]), int(record[2]))
             var block_type := int(record[3])
             if cell.x >= 0 and cell.x < WORLD_SIZE and cell.y >= 0 and cell.y < WORLD_HEIGHT and cell.z >= 0 and cell.z < WORLD_SIZE and block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
@@ -107,6 +109,9 @@ func load_world() -> bool:
         return false
     blocks = loaded_blocks
     world_seed = int(parsed.get("seed", world_seed))
+    selected_block_type = int(parsed.get("selected_block", BLOCK_GRASS))
+    if selected_block_type not in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
+        selected_block_type = BLOCK_GRASS
     return true
 
 func rebuild_world() -> void:
@@ -213,6 +218,10 @@ func _block_color(block_type: int) -> Color:
         _:
             return Color.WHITE
 
+func set_selected_block(block_type: int) -> void:
+    if block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
+        selected_block_type = block_type
+
 func break_block(hit_position: Vector3, hit_normal: Vector3) -> void:
     var cell := Vector3i((hit_position - hit_normal * 0.02).floor())
     if not blocks.has(cell):
@@ -231,7 +240,7 @@ func place_block(hit_position: Vector3, hit_normal: Vector3, player_position: Ve
     var block_center := Vector3(cell) + Vector3(0.5, 0.5, 0.5)
     if block_center.distance_to(player_position) < 1.15:
         return
-    blocks[cell] = BLOCK_GRASS
+    blocks[cell] = selected_block_type
     _refresh_cell_chunks(cell)
 
 func _refresh_cell_chunks(cell: Vector3i) -> void:
