@@ -17,6 +17,7 @@ const BLOCK_STONE := 3
 var blocks: Dictionary = {}
 var chunk_nodes: Dictionary = {}
 var selected_block_type: int = BLOCK_GRASS
+var inventory: Dictionary = {}
 var block_atlas: Texture2D
 
 func _ready() -> void:
@@ -79,12 +80,17 @@ func save_world() -> bool:
         var block_position: Vector3i = cell
         records.append([block_position.x, block_position.y, block_position.z, int(blocks[cell])])
 
+    var inventory_records: Array = []
+    for block_type in inventory.keys():
+        inventory_records.append([int(block_type), int(inventory[block_type])])
+
     var payload := {
         "format": 1,
         "world_name": get_node("/root/GameSession").world_name,
         "seed": world_seed,
         "selected_block": selected_block_type,
-        "blocks": records
+        "blocks": records,
+        "inventory": inventory_records
     }
     DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://worlds"))
     var file := FileAccess.open(get_node("/root/GameSession").save_path, FileAccess.WRITE)
@@ -114,7 +120,18 @@ func load_world() -> bool:
             if cell.x >= 0 and cell.x < WORLD_SIZE and cell.y >= 0 and cell.y < WORLD_HEIGHT and cell.z >= 0 and cell.z < WORLD_SIZE and block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
                 loaded_blocks[cell] = block_type
 
+    var loaded_inventory: Dictionary = {}
+    var inventory_records: Variant = parsed.get("inventory", [])
+    if typeof(inventory_records) == TYPE_ARRAY:
+        for record in inventory_records:
+            if typeof(record) == TYPE_ARRAY and record.size() == 2:
+                var item_type := int(record[0])
+                var item_count := int(record[1])
+                if item_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE] and item_count > 0 and item_count <= 64:
+                    loaded_inventory[item_type] = item_count
+
     blocks = loaded_blocks
+    inventory = loaded_inventory
     world_seed = int(parsed.get("seed", world_seed))
     get_node("/root/GameSession").world_seed = world_seed
     get_node("/root/GameSession").world_name = str(parsed.get("world_name", get_node("/root/GameSession").world_name))
@@ -261,26 +278,40 @@ func set_selected_block(block_type: int) -> void:
     if block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
         selected_block_type = block_type
 
-func break_block(hit_position: Vector3, hit_normal: Vector3) -> void:
+func get_inventory_count(block_type: int) -> int:
+    return int(inventory.get(block_type, 0))
+
+func break_block(hit_position: Vector3, hit_normal: Vector3) -> int:
     var cell := Vector3i((hit_position - hit_normal * 0.02).floor())
     if not blocks.has(cell):
-        return
+        return BLOCK_AIR
+    var block_type := int(blocks[cell])
+    if get_inventory_count(block_type) >= 64:
+        return BLOCK_AIR
     blocks.erase(cell)
+    inventory[block_type] = get_inventory_count(block_type) + 1
     _refresh_cell_chunks(cell)
+    return block_type
 
-func place_block(hit_position: Vector3, hit_normal: Vector3, player_position: Vector3) -> void:
+func place_block(hit_position: Vector3, hit_normal: Vector3, player_position: Vector3) -> bool:
     var cell := Vector3i((hit_position + hit_normal * 0.02).floor())
     if cell.y < 0 or cell.y >= WORLD_HEIGHT:
-        return
+        return false
     if cell.x < 0 or cell.x >= WORLD_SIZE or cell.z < 0 or cell.z >= WORLD_SIZE:
-        return
-    if blocks.has(cell):
-        return
+        return false
+    if blocks.has(cell) or get_inventory_count(selected_block_type) <= 0:
+        return false
     var block_center := Vector3(cell) + Vector3(0.5, 0.5, 0.5)
     if block_center.distance_to(player_position) < 1.15:
-        return
+        return false
     blocks[cell] = selected_block_type
+    var remaining := get_inventory_count(selected_block_type) - 1
+    if remaining == 0:
+        inventory.erase(selected_block_type)
+    else:
+        inventory[selected_block_type] = remaining
     _refresh_cell_chunks(cell)
+    return true
 
 func _refresh_cell_chunks(cell: Vector3i) -> void:
     var chunk_x := floori(float(cell.x) / float(CHUNK_SIZE))

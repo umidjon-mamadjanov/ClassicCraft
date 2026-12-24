@@ -222,6 +222,7 @@ func _interact_with_block(placing: bool) -> void:
         world.call("place_block", hit_position, hit_normal, global_position)
     else:
         world.call("break_block", hit_position, hit_normal)
+    _update_hotbar_selection()
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
@@ -385,8 +386,13 @@ func _select_hotbar_slot(index: int) -> void:
 
 
 func _update_hotbar_selection() -> void:
+    var world := get_parent()
+    var block_names := ["GRASS", "DIRT", "STONE"]
     for index in range(hotbar_buttons.size()):
         var button := hotbar_buttons[index]
+        if index < 3:
+            var count := int(world.call("get_inventory_count", index + 1))
+            button.text = "%d\n%s x%d" % [index + 1, block_names[index], count]
         if index == selected_hotbar_slot:
             button.modulate = Color(0.68, 1.0, 0.68, 1.0)
         elif index < 3:

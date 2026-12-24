@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless integration test for terrain generation, block edits, and persistence.
+## Headless integration test for survival inventory, block edits, and persistence.
 
 func _initialize() -> void:
     call_deferred("_run_tests")
@@ -27,22 +27,28 @@ func _run_tests() -> void:
             target = candidate_cell
             break
     if target.x < 0:
-        _fail("Could not find an exposed surface block for the interaction test.")
+        _fail("Could not find an exposed surface block.")
         return
+
     var hit_position := Vector3(target.x + 0.5, target.y + 1.0, target.z + 0.5)
-
-    world.call("break_block", hit_position, Vector3.UP)
-    blocks = world.get("blocks")
-    if blocks.has(target):
-        _fail("Block breaking did not remove the targeted block.")
+    var removed_type := int(world.call("break_block", hit_position, Vector3.UP))
+    if removed_type != 1 or int(world.call("get_inventory_count", 1)) != 1:
+        _fail("Breaking a grass block did not add one grass item.")
         return
 
-    world.call("set_selected_block", 3)
-    world.call("place_block", hit_position, Vector3.UP, Vector3(1000, 1000, 1000))
+    world.call("set_selected_block", 1)
+    if not bool(world.call("place_block", hit_position, Vector3.UP, Vector3(1000, 1000, 1000))):
+        _fail("A collected block could not be placed.")
+        return
     var placed_cell := Vector3i((hit_position + Vector3.UP * 0.02).floor())
     blocks = world.get("blocks")
-    if int(blocks.get(placed_cell, 0)) != 3:
-        _fail("Block placement or selected block type failed.")
+    if int(blocks.get(placed_cell, 0)) != 1 or int(world.call("get_inventory_count", 1)) != 0:
+        _fail("Placing a block did not consume exactly one item.")
+        return
+
+    var placed_top := Vector3(placed_cell.x + 0.5, placed_cell.y + 1.0, placed_cell.z + 0.5)
+    if int(world.call("break_block", placed_top, Vector3.UP)) != 1:
+        _fail("Could not collect the placed block for inventory persistence test.")
         return
 
     if not bool(world.call("save_world")):
@@ -50,25 +56,35 @@ func _run_tests() -> void:
         return
 
     world.set("blocks", {})
+    world.set("inventory", {})
     if not bool(world.call("load_world")):
         _fail("World load failed.")
         return
 
     blocks = world.get("blocks")
-    if int(blocks.get(placed_cell, 0)) != 3 or blocks.size() != initial_count:
-        _fail("Loaded world data does not match the edited world.")
+    if blocks.size() != initial_count - 1 or int(world.call("get_inventory_count", 1)) != 1:
+        _fail("World blocks or inventory did not persist correctly.")
         return
 
     if str(session.world_name) != "Integration Test" or int(session.world_seed) != 2009:
         _fail("World metadata did not persist correctly.")
         return
 
+    if not bool(world.call("place_block", placed_top, Vector3.UP, Vector3(1000, 1000, 1000))):
+        _fail("Saved inventory item could not be placed after loading.")
+        return
+    if int(world.call("get_inventory_count", 1)) != 0:
+        _fail("Inventory count was not decremented after placement.")
+        return
+
     world.set("blocks", {})
+    world.set("inventory", {})
     if not bool(world.call("save_world")):
         _fail("Saving an intentionally empty world failed.")
         return
     world.set("blocks", {Vector3i(1, 1, 1): 1})
-    if not bool(world.call("load_world")) or not world.get("blocks").is_empty():
+    world.set("inventory", {1: 5})
+    if not bool(world.call("load_world")) or not world.get("blocks").is_empty() or not world.get("inventory").is_empty():
         _fail("An intentionally empty world was not restored correctly.")
         return
 
