@@ -5,7 +5,11 @@ func _initialize() -> void:
     call_deferred("_run_tests")
 
 func _run_tests() -> void:
-    GameSession.create_world("Integration Test", 2009)
+    var session_script = load("res://scripts/game_session.gd")
+    var session = session_script.new()
+    session.name = "GameSession"
+    root.add_child(session)
+    session.call("create_world", "Integration Test", 2009)
     var world = load("res://scripts/world.gd").new()
     root.add_child(world)
     await process_frame
@@ -55,7 +59,7 @@ func _run_tests() -> void:
         _fail("Loaded world data does not match the edited world.")
         return
 
-    if str(GameSession.world_name) != "Integration Test" or int(GameSession.world_seed) != 2009:
+    if str(session.world_name) != "Integration Test" or int(session.world_seed) != 2009:
         _fail("World metadata did not persist correctly.")
         return
 
