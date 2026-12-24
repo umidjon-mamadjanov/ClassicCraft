@@ -129,10 +129,10 @@ func _append_block_faces(surface: SurfaceTool, cell: Vector3i, block_type: int) 
         _quad(surface, Vector3(x+1,y,z), Vector3(x+1,y,z+1), Vector3(x+1,y+1,z+1), Vector3(x+1,y+1,z), Vector3.RIGHT, side_color)
     if not blocks.has(cell + Vector3i.LEFT):
         _quad(surface, Vector3(x,y,z+1), Vector3(x,y,z), Vector3(x,y+1,z), Vector3(x,y+1,z+1), Vector3.LEFT, side_color)
-    if not blocks.has(cell + Vector3i.FORWARD):
-        _quad(surface, Vector3(x+1,y,z+1), Vector3(x,y,z+1), Vector3(x,y+1,z+1), Vector3(x+1,y+1,z+1), Vector3.FORWARD, side_color)
     if not blocks.has(cell + Vector3i.BACK):
-        _quad(surface, Vector3(x,y,z), Vector3(x+1,y,z), Vector3(x+1,y+1,z), Vector3(x,y+1,z), Vector3.BACK, side_color)
+        _quad(surface, Vector3(x+1,y,z+1), Vector3(x,y,z+1), Vector3(x,y+1,z+1), Vector3(x+1,y+1,z+1), Vector3.BACK, side_color)
+    if not blocks.has(cell + Vector3i.FORWARD):
+        _quad(surface, Vector3(x,y,z), Vector3(x+1,y,z), Vector3(x+1,y+1,z), Vector3(x,y+1,z), Vector3.FORWARD, side_color)
 
 func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, expected_normal: Vector3, color: Color) -> void:
     var winding := (b - a).cross(c - a).dot(expected_normal)
@@ -157,37 +157,38 @@ func _block_color(block_type: int) -> Color:
             return Color.WHITE
 
 func break_block(hit_position: Vector3, hit_normal: Vector3) -> void:
-    var cell := Vector3i(floor(hit_position - hit_normal * 0.02))
+    var cell := Vector3i((hit_position - hit_normal * 0.02).floor())
     if not blocks.has(cell):
         return
     blocks.erase(cell)
     _refresh_cell_chunks(cell)
 
 func place_block(hit_position: Vector3, hit_normal: Vector3, player_position: Vector3) -> void:
-    var cell := Vector3i(floor(hit_position + hit_normal * 0.02))
+    var cell := Vector3i((hit_position + hit_normal * 0.02).floor())
     if cell.y < 0 or cell.y >= WORLD_HEIGHT:
         return
     if cell.x < 0 or cell.x >= WORLD_SIZE or cell.z < 0 or cell.z >= WORLD_SIZE:
         return
     if blocks.has(cell):
         return
-    if Vector3(cell) + Vector3(0.5, 0.5, 0.5) is Vector3:
-        var block_center := Vector3(cell) + Vector3(0.5, 0.5, 0.5)
-        if block_center.distance_to(player_position) < 1.15:
-            return
+    var block_center := Vector3(cell) + Vector3(0.5, 0.5, 0.5)
+    if block_center.distance_to(player_position) < 1.15:
+        return
     blocks[cell] = BLOCK_GRASS
     _refresh_cell_chunks(cell)
 
 func _refresh_cell_chunks(cell: Vector3i) -> void:
-    var coords: Array[Vector2i] = [Vector2i(cell.x / CHUNK_SIZE, cell.z / CHUNK_SIZE)]
+    var chunk_x := floori(float(cell.x) / float(CHUNK_SIZE))
+    var chunk_z := floori(float(cell.z) / float(CHUNK_SIZE))
+    var coords: Array[Vector2i] = [Vector2i(chunk_x, chunk_z)]
     if cell.x % CHUNK_SIZE == 0:
-        coords.append(Vector2i(cell.x / CHUNK_SIZE - 1, cell.z / CHUNK_SIZE))
+        coords.append(Vector2i(chunk_x - 1, chunk_z))
     elif cell.x % CHUNK_SIZE == CHUNK_SIZE - 1:
-        coords.append(Vector2i(cell.x / CHUNK_SIZE + 1, cell.z / CHUNK_SIZE))
+        coords.append(Vector2i(chunk_x + 1, chunk_z))
     if cell.z % CHUNK_SIZE == 0:
-        coords.append(Vector2i(cell.x / CHUNK_SIZE, cell.z / CHUNK_SIZE - 1))
+        coords.append(Vector2i(chunk_x, chunk_z - 1))
     elif cell.z % CHUNK_SIZE == CHUNK_SIZE - 1:
-        coords.append(Vector2i(cell.x / CHUNK_SIZE, cell.z / CHUNK_SIZE + 1))
+        coords.append(Vector2i(chunk_x, chunk_z + 1))
     for coord in coords:
         if coord.x >= 0 and coord.y >= 0 and coord.x * CHUNK_SIZE < WORLD_SIZE and coord.y * CHUNK_SIZE < WORLD_SIZE:
             _rebuild_chunk(coord)
