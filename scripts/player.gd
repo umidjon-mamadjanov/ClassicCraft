@@ -13,12 +13,15 @@ var block_ray: RayCast3D
 var pause_layer: CanvasLayer
 var pause_status: Label
 var game_paused := false
+var hotbar_buttons: Array[Button] = []
+var selected_hotbar_slot := 0
 
 func _ready() -> void:
     _setup_input_actions()
     _create_collision()
     _create_camera()
     _create_mobile_controls()
+    _create_hotbar()
     _create_crosshair()
     _create_pause_menu()
     if not OS.has_feature("android"):
@@ -198,11 +201,11 @@ func _process(_delta: float) -> void:
         if bool(world.call("load_world")):
             world.call("rebuild_world")
     if Input.is_action_just_pressed("select_grass"):
-        world.call("set_selected_block", 1)
+        _select_hotbar_slot(0)
     if Input.is_action_just_pressed("select_dirt"):
-        world.call("set_selected_block", 2)
+        _select_hotbar_slot(1)
     if Input.is_action_just_pressed("select_stone"):
-        world.call("set_selected_block", 3)
+        _select_hotbar_slot(2)
     if Input.is_action_just_pressed("break_block"):
         _interact_with_block(false)
     if Input.is_action_just_pressed("place_block"):
@@ -333,3 +336,61 @@ func _return_to_menu() -> void:
     get_tree().paused = false
     game_paused = false
     get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+func _create_hotbar() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "Hotbar"
+    add_child(layer)
+
+    var root := Control.new()
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.mouse_filter = Control.MOUSE_FILTER_PASS
+    layer.add_child(root)
+
+    var bar := HBoxContainer.new()
+    bar.name = "Slots"
+    bar.alignment = BoxContainer.ALIGNMENT_CENTER
+    bar.add_theme_constant_override("separation", 5)
+    bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+    bar.offset_left = -324
+    bar.offset_top = -68
+    bar.offset_right = 324
+    bar.offset_bottom = -8
+    root.add_child(bar)
+
+    var slot_names := ["GRASS", "DIRT", "STONE", "", "", "", "", "", ""]
+    for index in range(9):
+        var button := Button.new()
+        button.custom_minimum_size = Vector2(68, 56)
+        button.focus_mode = Control.FOCUS_NONE
+        button.add_theme_font_size_override("font_size", 11)
+        button.text = "%d\\n%s" % [index + 1, slot_names[index] if not slot_names[index].is_empty() else "—"]
+        if index >= 3:
+            button.disabled = true
+        else:
+            button.pressed.connect(_select_hotbar_slot.bind(index))
+        bar.add_child(button)
+        hotbar_buttons.append(button)
+
+    _update_hotbar_selection()
+
+
+func _select_hotbar_slot(index: int) -> void:
+    if index < 0 or index > 2:
+        return
+    selected_hotbar_slot = index
+    var world := get_parent()
+    world.call("set_selected_block", index + 1)
+    _update_hotbar_selection()
+
+
+func _update_hotbar_selection() -> void:
+    for index in range(hotbar_buttons.size()):
+        var button := hotbar_buttons[index]
+        if index == selected_hotbar_slot:
+            button.modulate = Color(0.68, 1.0, 0.68, 1.0)
+        elif index < 3:
+            button.modulate = Color(0.86, 0.89, 0.92, 0.94)
+        else:
+            button.modulate = Color(0.55, 0.58, 0.62, 0.7)
+
