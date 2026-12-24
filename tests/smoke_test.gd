@@ -15,7 +15,15 @@ func _run_tests() -> void:
         return
 
     var initial_count := blocks.size()
-    var target: Vector3i = blocks.keys()[0]
+    var target := Vector3i(-1, -1, -1)
+    for candidate in blocks.keys():
+        var candidate_cell: Vector3i = candidate
+        if not blocks.has(candidate_cell + Vector3i.UP):
+            target = candidate_cell
+            break
+    if target.x < 0:
+        _fail("Could not find an exposed surface block for the interaction test.")
+        return
     var hit_position := Vector3(target.x + 0.5, target.y + 1.0, target.z + 0.5)
 
     world.call("break_block", hit_position, Vector3.UP)
