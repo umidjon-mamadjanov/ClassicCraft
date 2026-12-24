@@ -19,6 +19,15 @@ func _run_tests() -> void:
         _fail("World generation produced no blocks.")
         return
 
+    var player := world.get_node_or_null("Player")
+    if player == null:
+        _fail("Player controller did not spawn.")
+        return
+    var first_person_arm := player.get_node_or_null("FirstPersonCamera/FirstPersonRightArm")
+    if first_person_arm == null or first_person_arm.get_child_count() < 2:
+        _fail("First-person right arm was not created.")
+        return
+
     var initial_count := blocks.size()
     var target := Vector3i(-1, -1, -1)
     for candidate in blocks.keys():

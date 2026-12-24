@@ -99,9 +99,9 @@ func _create_mobile_controls() -> void:
     _add_touch_hold_button(root, "▼", Vector2(92, -82), "backward")
     _add_touch_hold_button(root, "◀", Vector2(24, -144), "left")
     _add_touch_hold_button(root, "▶", Vector2(160, -144), "right")
-    _add_touch_action_button(root, "BREAK", Vector2(-128, -190), Vector2(104, 52), false)
-    _add_touch_action_button(root, "PLACE", Vector2(-128, -130), Vector2(104, 52), true)
-    _add_touch_hold_button(root, "▲", Vector2(-116, -66), "jump", true)
+    _add_touch_action_button(root, "BREAK", Vector2(-128, -250), Vector2(104, 52), false)
+    _add_touch_action_button(root, "PLACE", Vector2(-128, -190), Vector2(104, 52), true)
+    _add_touch_hold_button(root, "▲", Vector2(-116, -116), "jump", true)
 
     var pause_button := Button.new()
     pause_button.text = "Ⅱ"
