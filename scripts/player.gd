@@ -10,6 +10,9 @@ var camera: Camera3D
 var pitch := 0.0
 var mobile_ui: CanvasLayer
 var block_ray: RayCast3D
+var pause_layer: CanvasLayer
+var pause_status: Label
+var game_paused := false
 
 func _ready() -> void:
     _setup_input_actions()
@@ -17,6 +20,7 @@ func _ready() -> void:
     _create_camera()
     _create_mobile_controls()
     _create_crosshair()
+    _create_pause_menu()
     if not OS.has_feature("android"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -31,6 +35,7 @@ func _setup_input_actions() -> void:
     _ensure_key_action("select_grass", KEY_1)
     _ensure_key_action("select_dirt", KEY_2)
     _ensure_key_action("select_stone", KEY_3)
+    _ensure_key_action("pause_game", KEY_ESCAPE)
     _ensure_mouse_action("break_block", MOUSE_BUTTON_LEFT)
     _ensure_mouse_action("place_block", MOUSE_BUTTON_RIGHT)
 
@@ -93,6 +98,17 @@ func _create_mobile_controls() -> void:
     _add_control_button(root, "BREAK", "break_block", Vector2(-150, -224), true, Vector2(104, 58))
     _add_control_button(root, "PLACE", "place_block", Vector2(-150, -154), true, Vector2(104, 58))
     _add_control_button(root, "JUMP", "jump", Vector2(-150, -84), true, Vector2(104, 58))
+    var pause_button := Button.new()
+    pause_button.text = "II"
+    pause_button.custom_minimum_size = Vector2(54, 48)
+    pause_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+    pause_button.offset_left = 18
+    pause_button.offset_top = 18
+    pause_button.offset_right = 72
+    pause_button.offset_bottom = 66
+    pause_button.focus_mode = Control.FOCUS_NONE
+    pause_button.pressed.connect(_toggle_pause)
+    root.add_child(pause_button)
 
 func _add_top_button(root: Control, label_text: String, action_name: String, right_offset: float) -> void:
     var button := Button.new()
@@ -165,7 +181,8 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.button_index == MOUSE_BUTTON_RIGHT:
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+        _toggle_pause()
+        get_viewport().set_input_as_handled()
 
 func _rotate_view(relative: Vector2) -> void:
     rotate_y(-relative.x * LOOK_SENSITIVITY)
@@ -173,6 +190,10 @@ func _rotate_view(relative: Vector2) -> void:
     camera.rotation.x = pitch
 
 func _process(_delta: float) -> void:
+    if Input.is_action_just_pressed("pause_game"):
+        _toggle_pause()
+    if game_paused:
+        return
     var world: Node = get_parent()
     if Input.is_action_just_pressed("save_world"):
         world.call("save_world")
@@ -222,3 +243,96 @@ func _physics_process(delta: float) -> void:
         velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED)
 
     move_and_slide()
+
+func _create_pause_menu() -> void:
+    pause_layer = CanvasLayer.new()
+    pause_layer.name = "PauseMenu"
+    pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+    pause_layer.visible = false
+    add_child(pause_layer)
+
+    var overlay := Control.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    pause_layer.add_child(overlay)
+
+    var shade := ColorRect.new()
+    shade.color = Color(0.02, 0.04, 0.06, 0.78)
+    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    shade.mouse_filter = Control.MOUSE_FILTER_STOP
+    overlay.add_child(shade)
+
+    var center := CenterContainer.new()
+    center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    overlay.add_child(center)
+
+    var panel := PanelContainer.new()
+    panel.custom_minimum_size = Vector2(320, 0)
+    center.add_child(panel)
+
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 12)
+    panel.add_child(layout)
+
+    var heading := Label.new()
+    heading.text = "GAME PAUSED"
+    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_font_size_override("font_size", 24)
+    layout.add_child(heading)
+
+    pause_status = Label.new()
+    pause_status.text = "Your world is saved locally."
+    pause_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    pause_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    layout.add_child(pause_status)
+
+    var resume_button := Button.new()
+    resume_button.text = "RESUME"
+    resume_button.custom_minimum_size.y = 46
+    resume_button.pressed.connect(_resume_game)
+    layout.add_child(resume_button)
+
+    var save_button := Button.new()
+    save_button.text = "SAVE WORLD"
+    save_button.custom_minimum_size.y = 46
+    save_button.pressed.connect(_save_from_pause)
+    layout.add_child(save_button)
+
+    var menu_button := Button.new()
+    menu_button.text = "RETURN TO MAIN MENU"
+    menu_button.custom_minimum_size.y = 46
+    menu_button.pressed.connect(_return_to_menu)
+    layout.add_child(menu_button)
+
+
+func _toggle_pause() -> void:
+    if game_paused:
+        _resume_game()
+        return
+    game_paused = true
+    pause_layer.visible = true
+    get_tree().paused = true
+    if not OS.has_feature("android"):
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _resume_game() -> void:
+    game_paused = false
+    get_tree().paused = false
+    pause_layer.visible = false
+    if not OS.has_feature("android"):
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _save_from_pause() -> void:
+    var saved := bool(get_parent().call("save_world"))
+    pause_status.text = "World saved successfully." if saved else "Save failed. Check available storage."
+
+
+func _return_to_menu() -> void:
+    var saved := bool(get_parent().call("save_world"))
+    if not saved:
+        pause_status.text = "Could not save. Returning would lose recent changes."
+        return
+    get_tree().paused = false
+    game_paused = false
+    get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
