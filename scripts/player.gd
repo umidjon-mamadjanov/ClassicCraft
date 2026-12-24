@@ -16,6 +16,7 @@ func _ready() -> void:
     _create_collision()
     _create_camera()
     _create_mobile_controls()
+    _create_crosshair()
     if not OS.has_feature("android"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -70,6 +71,7 @@ func _create_camera() -> void:
 func _create_mobile_controls() -> void:
     mobile_ui = CanvasLayer.new()
     mobile_ui.name = "MobileControls"
+    mobile_ui.visible = OS.has_feature("android")
     add_child(mobile_ui)
 
     var root := Control.new()
@@ -85,6 +87,23 @@ func _create_mobile_controls() -> void:
     _add_control_button(root, "BREAK", "break_block", Vector2(-150, -224), true, Vector2(104, 58))
     _add_control_button(root, "PLACE", "place_block", Vector2(-150, -154), true, Vector2(104, 58))
     _add_control_button(root, "JUMP", "jump", Vector2(-150, -84), true, Vector2(104, 58))
+
+func _create_crosshair() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "Crosshair"
+    add_child(layer)
+    var horizontal := ColorRect.new()
+    horizontal.color = Color(1, 1, 1, 0.9)
+    horizontal.size = Vector2(12, 2)
+    horizontal.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(6, 1)
+    horizontal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(horizontal)
+    var vertical := ColorRect.new()
+    vertical.color = Color(1, 1, 1, 0.9)
+    vertical.size = Vector2(2, 12)
+    vertical.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(1, 6)
+    vertical.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(vertical)
 
 func _add_control_button(root: Control, label_text: String, action_name: String, offset: Vector2, right_side: bool, button_size: Vector2) -> void:
     var button := Button.new()
