@@ -24,7 +24,7 @@ func _ready() -> void:
     _create_hotbar()
     _create_crosshair()
     _create_pause_menu()
-    if not OS.get_name() == "Android":
+    if OS.get_name() != "Android":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _setup_input_actions() -> void:
@@ -313,7 +313,7 @@ func _toggle_pause() -> void:
     game_paused = true
     pause_layer.visible = true
     get_tree().paused = true
-    if not OS.get_name() == "Android":
+    if OS.get_name() != "Android":
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -321,7 +321,7 @@ func _resume_game() -> void:
     game_paused = false
     get_tree().paused = false
     pause_layer.visible = false
-    if not OS.get_name() == "Android":
+    if OS.get_name() != "Android":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
