@@ -55,6 +55,19 @@ func _run_tests() -> void:
         _fail("Loaded world data does not match the edited world.")
         return
 
+    if str(GameSession.world_name) != "Integration Test" or int(GameSession.world_seed) != 2009:
+        _fail("World metadata did not persist correctly.")
+        return
+
+    world.set("blocks", {})
+    if not bool(world.call("save_world")):
+        _fail("Saving an intentionally empty world failed.")
+        return
+    world.set("blocks", {Vector3i(1, 1, 1): 1})
+    if not bool(world.call("load_world")) or not world.get("blocks").is_empty():
+        _fail("An intentionally empty world was not restored correctly.")
+        return
+
     print("CLASSICCRAFT_SMOKE_TEST: PASS")
     quit(0)
 
