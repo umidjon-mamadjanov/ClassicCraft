@@ -148,7 +148,7 @@ func _on_create_world() -> void:
     if display_name.is_empty():
         status_label.text = "Enter a world name first."
         return
-    GameSession.create_world(display_name, int(seed_input.value))
+    get_node("/root/GameSession").create_world(display_name, int(seed_input.value))
     get_tree().change_scene_to_file("res://scenes/game_world.tscn")
 
 func _on_continue() -> void:
@@ -156,7 +156,7 @@ func _on_continue() -> void:
     if selected.is_empty():
         return
     var metadata: Dictionary = worlds_list.get_item_metadata(selected[0])
-    GameSession.open_world(
+    get_node("/root/GameSession").open_world(
         str(metadata.get("path", "")),
         str(metadata.get("name", "My World")),
         int(metadata.get("seed", 2009))
