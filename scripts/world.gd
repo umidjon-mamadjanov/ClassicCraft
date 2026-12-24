@@ -20,8 +20,13 @@ var selected_block_type: int = BLOCK_GRASS
 
 func _ready() -> void:
     _create_environment()
-    if not load_world():
+    world_seed = GameSession.world_seed
+    if GameSession.load_existing:
+        if not load_world():
+            _generate_world()
+    else:
         _generate_world()
+    GameSession.load_existing = true
     _build_all_chunks()
     _spawn_player()
 
@@ -74,11 +79,13 @@ func save_world() -> bool:
 
     var payload := {
         "format": 1,
+        "world_name": GameSession.world_name,
         "seed": world_seed,
         "selected_block": selected_block_type,
         "blocks": records
     }
-    var file := FileAccess.open("user://classiccraft_world.json", FileAccess.WRITE)
+    DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://worlds"))
+    var file := FileAccess.open(GameSession.save_path, FileAccess.WRITE)
     if file == null:
         push_error("ClassicCraft: could not open world save file.")
         return false
@@ -87,9 +94,9 @@ func save_world() -> bool:
     return true
 
 func load_world() -> bool:
-    if not FileAccess.file_exists("user://classiccraft_world.json"):
+    if not FileAccess.file_exists(GameSession.save_path):
         return false
-    var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://classiccraft_world.json"))
+    var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GameSession.save_path))
     if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("format", 0)) != 1:
         push_warning("ClassicCraft: save file is invalid or uses an unsupported format.")
         return false
@@ -107,6 +114,8 @@ func load_world() -> bool:
 
     blocks = loaded_blocks
     world_seed = int(parsed.get("seed", world_seed))
+    GameSession.world_seed = world_seed
+    GameSession.world_name = str(parsed.get("world_name", GameSession.world_name))
     selected_block_type = int(parsed.get("selected_block", BLOCK_GRASS))
     if selected_block_type not in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
         selected_block_type = BLOCK_GRASS
