@@ -85,6 +85,9 @@ jobs:
       - name: Run headless game startup check
         run: godot --headless --path . --quit-after 5
 
+      - name: Run voxel and save-system integration tests
+        run: godot --headless --path . --script res://tests/smoke_test.gd
+
       - name: Export debug APK
         run: |
           mkdir -p build
