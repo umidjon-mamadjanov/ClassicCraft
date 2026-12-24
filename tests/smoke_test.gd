@@ -19,11 +19,11 @@ func _run_tests() -> void:
         _fail("World generation produced no blocks.")
         return
 
-    var player := world.get_node_or_null("Player")
+    var player: Node = world.get_node_or_null("Player")
     if player == null:
         _fail("Player controller did not spawn.")
         return
-    var first_person_arm := player.get_node_or_null("FirstPersonCamera/FirstPersonRightArm")
+    var first_person_arm: Node = player.get_node_or_null("FirstPersonCamera/FirstPersonRightArm")
     if first_person_arm == null or first_person_arm.get_child_count() < 2:
         _fail("First-person right arm was not created.")
         return
