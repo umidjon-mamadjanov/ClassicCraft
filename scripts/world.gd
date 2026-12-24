@@ -218,10 +218,11 @@ func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
         vertices = [a, d, c, a, c, b]
         uvs = [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(1, 0)]
 
-    var atlas_u := float(texture_block_type - 1) / 3.0
+    var atlas_u := (float(texture_block_type - 1) * 16.0 + 0.5) / 48.0
+    var atlas_v := 0.5 / 16.0
     for index in range(vertices.size()):
         surface.set_color(color)
-        surface.set_uv(Vector2(atlas_u + uvs[index].x / 3.0, uvs[index].y))
+        surface.set_uv(Vector2(atlas_u + uvs[index].x * (15.0 / 48.0), atlas_v + uvs[index].y * (15.0 / 16.0))
         surface.add_vertex(vertices[index])
 
 
