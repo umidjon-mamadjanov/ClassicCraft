@@ -109,6 +109,13 @@ func load_world() -> bool:
     world_seed = int(parsed.get("seed", world_seed))
     return true
 
+func rebuild_world() -> void:
+    for node in chunk_nodes.values():
+        if is_instance_valid(node):
+            node.free()
+    chunk_nodes.clear()
+    _build_all_chunks()
+
 func _build_all_chunks() -> void:
     for cx in range(ceili(float(WORLD_SIZE) / CHUNK_SIZE)):
         for cz in range(ceili(float(WORLD_SIZE) / CHUNK_SIZE)):
@@ -133,6 +140,7 @@ func _rebuild_chunk(chunk_coord: Vector2i) -> void:
                     continue
                 _append_block_faces(surface, cell, int(blocks[cell]))
 
+    surface.generate_normals()
     var mesh := surface.commit()
     if mesh == null or mesh.get_surface_count() == 0:
         return
