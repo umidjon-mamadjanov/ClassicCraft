@@ -364,7 +364,7 @@ func _create_hotbar() -> void:
         button.custom_minimum_size = Vector2(68, 56)
         button.focus_mode = Control.FOCUS_NONE
         button.add_theme_font_size_override("font_size", 11)
-        button.text = "%d\\n%s" % [index + 1, slot_names[index] if not slot_names[index].is_empty() else "—"]
+        button.text = "%d\n%s" % [index + 1, slot_names[index] if not slot_names[index].is_empty() else "—"]
         if index >= 3:
             button.disabled = true
         else:
