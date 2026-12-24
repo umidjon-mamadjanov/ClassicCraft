@@ -24,7 +24,7 @@ func _ready() -> void:
     _create_hotbar()
     _create_crosshair()
     _create_pause_menu()
-    if not OS.has_feature("android"):
+    if not OS.get_name() == "Android":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _setup_input_actions() -> void:
@@ -81,11 +81,12 @@ func _create_camera() -> void:
 func _create_mobile_controls() -> void:
     mobile_ui = CanvasLayer.new()
     mobile_ui.name = "MobileControls"
-    mobile_ui.visible = OS.has_feature("android")
+    mobile_ui.visible = OS.get_name() == "Android"
     add_child(mobile_ui)
 
     var root := Control.new()
     root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     mobile_ui.add_child(root)
 
     _add_control_button(root, "W", "move_forward", Vector2(86, -194), false, BUTTON_SIZE)
@@ -312,7 +313,7 @@ func _toggle_pause() -> void:
     game_paused = true
     pause_layer.visible = true
     get_tree().paused = true
-    if not OS.has_feature("android"):
+    if not OS.get_name() == "Android":
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -320,7 +321,7 @@ func _resume_game() -> void:
     game_paused = false
     get_tree().paused = false
     pause_layer.visible = false
-    if not OS.has_feature("android"):
+    if not OS.get_name() == "Android":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
