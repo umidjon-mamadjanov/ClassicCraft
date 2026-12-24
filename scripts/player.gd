@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## Lightweight first-person controller with on-screen Android controls.
+## First-person controller with keyboard/mouse and Android touch controls.
 
 const MOVE_SPEED := 6.0
 const JUMP_VELOCITY := 8.0
@@ -9,6 +9,7 @@ const BUTTON_SIZE := Vector2(62, 62)
 var camera: Camera3D
 var pitch := 0.0
 var mobile_ui: CanvasLayer
+var block_ray: RayCast3D
 
 func _ready() -> void:
     _setup_input_actions()
@@ -24,12 +25,21 @@ func _setup_input_actions() -> void:
     _ensure_key_action("move_left", KEY_A)
     _ensure_key_action("move_right", KEY_D)
     _ensure_key_action("jump", KEY_SPACE)
+    _ensure_mouse_action("break_block", MOUSE_BUTTON_LEFT)
+    _ensure_mouse_action("place_block", MOUSE_BUTTON_RIGHT)
 
 func _ensure_key_action(action_name: String, keycode: Key) -> void:
     if not InputMap.has_action(action_name):
         InputMap.add_action(action_name)
     var event := InputEventKey.new()
     event.physical_keycode = keycode
+    InputMap.action_add_event(action_name, event)
+
+func _ensure_mouse_action(action_name: String, button_index: MouseButton) -> void:
+    if not InputMap.has_action(action_name):
+        InputMap.add_action(action_name)
+    var event := InputEventMouseButton.new()
+    event.button_index = button_index
     InputMap.action_add_event(action_name, event)
 
 func _create_collision() -> void:
@@ -48,6 +58,13 @@ func _create_camera() -> void:
     camera.current = true
     add_child(camera)
 
+    block_ray = RayCast3D.new()
+    block_ray.name = "BlockRay"
+    block_ray.target_position = Vector3(0, 0, -6)
+    block_ray.collision_mask = 1
+    block_ray.enabled = true
+    camera.add_child(block_ray)
+
 func _create_mobile_controls() -> void:
     mobile_ui = CanvasLayer.new()
     mobile_ui.name = "MobileControls"
@@ -57,32 +74,35 @@ func _create_mobile_controls() -> void:
     root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mobile_ui.add_child(root)
 
-    _add_control_button(root, "W", "move_forward", Vector2(86, -194), false)
-    _add_control_button(root, "S", "move_backward", Vector2(86, -66), false)
-    _add_control_button(root, "A", "move_left", Vector2(20, -130), false)
-    _add_control_button(root, "D", "move_right", Vector2(152, -130), false)
-    _add_control_button(root, "JUMP", "jump", Vector2(-150, -86), true)
+    _add_control_button(root, "W", "move_forward", Vector2(86, -194), false, BUTTON_SIZE)
+    _add_control_button(root, "S", "move_backward", Vector2(86, -66), false, BUTTON_SIZE)
+    _add_control_button(root, "A", "move_left", Vector2(20, -130), false, BUTTON_SIZE)
+    _add_control_button(root, "D", "move_right", Vector2(152, -130), false, BUTTON_SIZE)
+    _add_control_button(root, "BREAK", "break_block", Vector2(-150, -224), true, Vector2(104, 58))
+    _add_control_button(root, "PLACE", "place_block", Vector2(-150, -154), true, Vector2(104, 58))
+    _add_control_button(root, "JUMP", "jump", Vector2(-150, -84), true, Vector2(104, 58))
 
-func _add_control_button(root: Control, label_text: String, action_name: String, offset: Vector2, right_side: bool) -> void:
+func _add_control_button(root: Control, label_text: String, action_name: String, offset: Vector2, right_side: bool, button_size: Vector2) -> void:
     var button := Button.new()
     button.text = label_text
-    button.custom_minimum_size = BUTTON_SIZE if label_text != "JUMP" else Vector2(104, 62)
-    button.add_theme_font_size_override("font_size", 17)
+    button.custom_minimum_size = button_size
+    button.add_theme_font_size_override("font_size", 15)
     button.modulate = Color(1, 1, 1, 0.78)
     button.focus_mode = Control.FOCUS_NONE
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
 
     if right_side:
         button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
         button.offset_left = offset.x
         button.offset_top = offset.y
-        button.offset_right = offset.x + 104
-        button.offset_bottom = offset.y + 62
+        button.offset_right = offset.x + button_size.x
+        button.offset_bottom = offset.y + button_size.y
     else:
         button.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
         button.offset_left = offset.x
         button.offset_top = offset.y
-        button.offset_right = offset.x + BUTTON_SIZE.x
-        button.offset_bottom = offset.y + BUTTON_SIZE.y
+        button.offset_right = offset.x + button_size.x
+        button.offset_bottom = offset.y + button_size.y
 
     button.button_down.connect(func(): Input.action_press(action_name))
     button.button_up.connect(func(): Input.action_release(action_name))
@@ -105,6 +125,24 @@ func _rotate_view(relative: Vector2) -> void:
     rotate_y(-relative.x * LOOK_SENSITIVITY)
     pitch = clampf(pitch - relative.y * LOOK_SENSITIVITY, deg_to_rad(-85), deg_to_rad(85))
     camera.rotation.x = pitch
+
+func _process(_delta: float) -> void:
+    if Input.is_action_just_pressed("break_block"):
+        _interact_with_block(false)
+    if Input.is_action_just_pressed("place_block"):
+        _interact_with_block(true)
+
+func _interact_with_block(placing: bool) -> void:
+    block_ray.force_raycast_update()
+    if not block_ray.is_colliding():
+        return
+    var hit_position := block_ray.get_collision_point()
+    var hit_normal := block_ray.get_collision_normal()
+    var world := get_parent()
+    if placing:
+        world.place_block(hit_position, hit_normal, global_position)
+    else:
+        world.break_block(hit_position, hit_normal)
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
