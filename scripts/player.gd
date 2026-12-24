@@ -25,6 +25,8 @@ func _setup_input_actions() -> void:
     _ensure_key_action("move_left", KEY_A)
     _ensure_key_action("move_right", KEY_D)
     _ensure_key_action("jump", KEY_SPACE)
+    _ensure_key_action("save_world", KEY_F5)
+    _ensure_key_action("load_world", KEY_F9)
     _ensure_mouse_action("break_block", MOUSE_BUTTON_LEFT)
     _ensure_mouse_action("place_block", MOUSE_BUTTON_RIGHT)
 
@@ -78,6 +80,8 @@ func _create_mobile_controls() -> void:
     _add_control_button(root, "S", "move_backward", Vector2(86, -66), false, BUTTON_SIZE)
     _add_control_button(root, "A", "move_left", Vector2(20, -130), false, BUTTON_SIZE)
     _add_control_button(root, "D", "move_right", Vector2(152, -130), false, BUTTON_SIZE)
+    _add_control_button(root, "SAVE", "save_world", Vector2(-150, -364), true, Vector2(104, 52))
+    _add_control_button(root, "LOAD", "load_world", Vector2(-150, -302), true, Vector2(104, 52))
     _add_control_button(root, "BREAK", "break_block", Vector2(-150, -224), true, Vector2(104, 58))
     _add_control_button(root, "PLACE", "place_block", Vector2(-150, -154), true, Vector2(104, 58))
     _add_control_button(root, "JUMP", "jump", Vector2(-150, -84), true, Vector2(104, 58))
@@ -127,6 +131,12 @@ func _rotate_view(relative: Vector2) -> void:
     camera.rotation.x = pitch
 
 func _process(_delta: float) -> void:
+    var world := get_parent()
+    if Input.is_action_just_pressed("save_world"):
+        world.save_world()
+    if Input.is_action_just_pressed("load_world"):
+        if world.load_world():
+            world.rebuild_world()
     if Input.is_action_just_pressed("break_block"):
         _interact_with_block(false)
     if Input.is_action_just_pressed("place_block"):
