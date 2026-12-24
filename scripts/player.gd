@@ -35,7 +35,6 @@ func _setup_input_actions() -> void:
     _ensure_key_action("select_grass", KEY_1)
     _ensure_key_action("select_dirt", KEY_2)
     _ensure_key_action("select_stone", KEY_3)
-    _ensure_key_action("pause_game", KEY_ESCAPE)
     _ensure_mouse_action("break_block", MOUSE_BUTTON_LEFT)
     _ensure_mouse_action("place_block", MOUSE_BUTTON_RIGHT)
 
@@ -190,8 +189,6 @@ func _rotate_view(relative: Vector2) -> void:
     camera.rotation.x = pitch
 
 func _process(_delta: float) -> void:
-    if Input.is_action_just_pressed("pause_game"):
-        _toggle_pause()
     if game_paused:
         return
     var world: Node = get_parent()
