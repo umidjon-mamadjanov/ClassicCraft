@@ -17,9 +17,11 @@ const BLOCK_STONE := 3
 var blocks: Dictionary = {}
 var chunk_nodes: Dictionary = {}
 var selected_block_type: int = BLOCK_GRASS
+var block_atlas: Texture2D
 
 func _ready() -> void:
     _create_environment()
+    block_atlas = _create_block_atlas()
     world_seed = get_node("/root/GameSession").world_seed
     if get_node("/root/GameSession").load_existing:
         if not load_world():
@@ -159,6 +161,8 @@ func _rebuild_chunk(chunk_coord: Vector2i) -> void:
 
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true
+    material.albedo_texture = block_atlas
+    material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
     material.roughness = 1.0
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
     mesh.surface_set_material(0, material)
@@ -191,28 +195,55 @@ func _append_block_faces(surface: SurfaceTool, cell: Vector3i, block_type: int) 
     var side_color := Color(0.43, 0.29, 0.17) if block_type == BLOCK_GRASS else base_color
 
     if not blocks.has(cell + Vector3i.UP):
-        _quad(surface, Vector3(x,y+1,z), Vector3(x+1,y+1,z), Vector3(x+1,y+1,z+1), Vector3(x,y+1,z+1), Vector3.UP, base_color)
+        _quad(surface, Vector3(x,y+1,z), Vector3(x+1,y+1,z), Vector3(x+1,y+1,z+1), Vector3(x,y+1,z+1), Vector3.UP, base_color, block_type)
     if not blocks.has(cell + Vector3i.DOWN):
-        _quad(surface, Vector3(x,y,z+1), Vector3(x+1,y,z+1), Vector3(x+1,y,z), Vector3(x,y,z), Vector3.DOWN, base_color)
+        _quad(surface, Vector3(x,y,z+1), Vector3(x+1,y,z+1), Vector3(x+1,y,z), Vector3(x,y,z), Vector3.DOWN, base_color, BLOCK_DIRT if block_type == BLOCK_GRASS else block_type)
     if not blocks.has(cell + Vector3i.RIGHT):
-        _quad(surface, Vector3(x+1,y,z), Vector3(x+1,y,z+1), Vector3(x+1,y+1,z+1), Vector3(x+1,y+1,z), Vector3.RIGHT, side_color)
+        _quad(surface, Vector3(x+1,y,z), Vector3(x+1,y,z+1), Vector3(x+1,y+1,z+1), Vector3(x+1,y+1,z), Vector3.RIGHT, side_color, BLOCK_DIRT if block_type == BLOCK_GRASS else block_type)
     if not blocks.has(cell + Vector3i.LEFT):
-        _quad(surface, Vector3(x,y,z+1), Vector3(x,y,z), Vector3(x,y+1,z), Vector3(x,y+1,z+1), Vector3.LEFT, side_color)
+        _quad(surface, Vector3(x,y,z+1), Vector3(x,y,z), Vector3(x,y+1,z), Vector3(x,y+1,z+1), Vector3.LEFT, side_color, BLOCK_DIRT if block_type == BLOCK_GRASS else block_type)
     if not blocks.has(cell + Vector3i.BACK):
-        _quad(surface, Vector3(x+1,y,z+1), Vector3(x,y,z+1), Vector3(x,y+1,z+1), Vector3(x+1,y+1,z+1), Vector3.BACK, side_color)
+        _quad(surface, Vector3(x+1,y,z+1), Vector3(x,y,z+1), Vector3(x,y+1,z+1), Vector3(x+1,y+1,z+1), Vector3.BACK, side_color, BLOCK_DIRT if block_type == BLOCK_GRASS else block_type)
     if not blocks.has(cell + Vector3i.FORWARD):
-        _quad(surface, Vector3(x,y,z), Vector3(x+1,y,z), Vector3(x+1,y+1,z), Vector3(x,y+1,z), Vector3.FORWARD, side_color)
+        _quad(surface, Vector3(x,y,z), Vector3(x+1,y,z), Vector3(x+1,y+1,z), Vector3(x,y+1,z), Vector3.FORWARD, side_color, BLOCK_DIRT if block_type == BLOCK_GRASS else block_type)
 
-func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, expected_normal: Vector3, color: Color) -> void:
+func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, expected_normal: Vector3, color: Color, texture_block_type: int) -> void:
     var winding := (b - a).cross(c - a).dot(expected_normal)
     var vertices: Array[Vector3]
+    var uvs: Array[Vector2]
     if winding >= 0.0:
         vertices = [a, b, c, a, c, d]
+        uvs = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]
     else:
         vertices = [a, d, c, a, c, b]
-    for vertex in vertices:
+        uvs = [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(1, 0)]
+
+    var atlas_u := float(texture_block_type - 1) / 3.0
+    for index in range(vertices.size()):
         surface.set_color(color)
-        surface.add_vertex(vertex)
+        surface.set_uv(Vector2(atlas_u + uvs[index].x / 3.0, uvs[index].y))
+        surface.add_vertex(vertices[index])
+
+
+func _create_block_atlas() -> Texture2D:
+    var image := Image.create(48, 16, false, Image.FORMAT_RGBA8)
+    var palettes := {
+        BLOCK_GRASS: [Color(0.30, 0.58, 0.20), Color(0.36, 0.66, 0.24), Color(0.25, 0.51, 0.17)],
+        BLOCK_DIRT: [Color(0.42, 0.27, 0.15), Color(0.48, 0.32, 0.19), Color(0.36, 0.22, 0.12)],
+        BLOCK_STONE: [Color(0.43, 0.45, 0.47), Color(0.51, 0.52, 0.53), Color(0.38, 0.40, 0.42)]
+    }
+    for block_type in [BLOCK_GRASS, BLOCK_DIRT, BLOCK_STONE]:
+        var palette: Array = palettes[block_type]
+        for y in range(16):
+            for x in range(16):
+                var pattern := posmod(x * 17 + y * 31 + block_type * 13 + x * y * 3, 17)
+                var shade_index := 0
+                if pattern >= 12:
+                    shade_index = 1
+                elif pattern <= 3:
+                    shade_index = 2
+                image.set_pixel((block_type - 1) * 16 + x, y, palette[shade_index])
+    return ImageTexture.create_from_image(image)
 
 func _block_color(block_type: int) -> Color:
     match block_type:
