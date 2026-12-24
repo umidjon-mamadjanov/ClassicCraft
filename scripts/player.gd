@@ -15,6 +15,11 @@ var pause_status: Label
 var game_paused := false
 var hotbar_buttons: Array[Button] = []
 var selected_hotbar_slot := 0
+var mobile_forward := false
+var mobile_backward := false
+var mobile_left := false
+var mobile_right := false
+var mobile_jump := false
 
 func _ready() -> void:
     _setup_input_actions()
@@ -77,6 +82,7 @@ func _create_camera() -> void:
     block_ray.collision_mask = 1
     block_ray.enabled = true
     camera.add_child(block_ray)
+    _create_first_person_arm()
 
 func _create_mobile_controls() -> void:
     mobile_ui = CanvasLayer.new()
@@ -89,29 +95,112 @@ func _create_mobile_controls() -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     mobile_ui.add_child(root)
 
-    _add_control_button(root, "W", "move_forward", Vector2(86, -194), false, BUTTON_SIZE)
-    _add_control_button(root, "S", "move_backward", Vector2(86, -66), false, BUTTON_SIZE)
-    _add_control_button(root, "A", "move_left", Vector2(20, -130), false, BUTTON_SIZE)
-    _add_control_button(root, "D", "move_right", Vector2(152, -130), false, BUTTON_SIZE)
-    _add_top_button(root, "GRASS", "select_grass", -330)
-    _add_top_button(root, "DIRT", "select_dirt", -220)
-    _add_top_button(root, "STONE", "select_stone", -110)
-    _add_control_button(root, "SAVE", "save_world", Vector2(-150, -364), true, Vector2(104, 52))
-    _add_control_button(root, "LOAD", "load_world", Vector2(-150, -302), true, Vector2(104, 52))
-    _add_control_button(root, "BREAK", "break_block", Vector2(-150, -224), true, Vector2(104, 58))
-    _add_control_button(root, "PLACE", "place_block", Vector2(-150, -154), true, Vector2(104, 58))
-    _add_control_button(root, "JUMP", "jump", Vector2(-150, -84), true, Vector2(104, 58))
+    _add_touch_hold_button(root, "▲", Vector2(92, -206), "forward")
+    _add_touch_hold_button(root, "▼", Vector2(92, -82), "backward")
+    _add_touch_hold_button(root, "◀", Vector2(24, -144), "left")
+    _add_touch_hold_button(root, "▶", Vector2(160, -144), "right")
+    _add_touch_action_button(root, "BREAK", Vector2(-128, -190), Vector2(104, 52), false)
+    _add_touch_action_button(root, "PLACE", Vector2(-128, -130), Vector2(104, 52), true)
+    _add_touch_hold_button(root, "▲", Vector2(-116, -66), "jump", true)
+
     var pause_button := Button.new()
-    pause_button.text = "II"
+    pause_button.text = "Ⅱ"
     pause_button.custom_minimum_size = Vector2(54, 48)
     pause_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
     pause_button.offset_left = 18
     pause_button.offset_top = 18
     pause_button.offset_right = 72
     pause_button.offset_bottom = 66
-    pause_button.focus_mode = Control.FOCUS_NONE
+    _style_touch_button(pause_button, 18)
     pause_button.pressed.connect(_toggle_pause)
     root.add_child(pause_button)
+
+func _style_touch_button(button: Button, font_size: int = 24) -> void:
+    button.focus_mode = Control.FOCUS_NONE
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.add_theme_font_size_override("font_size", font_size)
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = Color(0.08, 0.11, 0.13, 0.42)
+    normal.border_color = Color(0.78, 0.88, 0.92, 0.48)
+    normal.set_border_width_all(2)
+    normal.set_corner_radius_all(10)
+    normal.content_margin_left = 8
+    normal.content_margin_right = 8
+    normal.content_margin_top = 6
+    normal.content_margin_bottom = 6
+    var pressed := normal.duplicate() as StyleBoxFlat
+    pressed.bg_color = Color(0.65, 0.78, 0.84, 0.62)
+    button.add_theme_stylebox_override("normal", normal)
+    button.add_theme_stylebox_override("hover", normal)
+    button.add_theme_stylebox_override("pressed", pressed)
+    button.add_theme_color_override("font_color", Color(0.08, 0.12, 0.14, 0.95))
+    button.add_theme_color_override("font_pressed_color", Color(0.02, 0.04, 0.05, 1.0))
+
+func _add_touch_hold_button(root: Control, label_text: String, offset: Vector2, action: String, right_side: bool = false) -> void:
+    var button := Button.new()
+    button.text = label_text
+    button.custom_minimum_size = Vector2(64, 64) if action != "jump" else Vector2(82, 82)
+    _style_touch_button(button, 28 if action != "jump" else 34)
+    button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if right_side else Control.PRESET_BOTTOM_LEFT)
+    button.offset_left = offset.x
+    button.offset_top = offset.y
+    button.offset_right = offset.x + button.custom_minimum_size.x
+    button.offset_bottom = offset.y + button.custom_minimum_size.y
+    button.button_down.connect(_set_mobile_hold.bind(action, true))
+    button.button_up.connect(_set_mobile_hold.bind(action, false))
+    root.add_child(button)
+
+func _set_mobile_hold(action: String, pressed: bool) -> void:
+    match action:
+        "forward": mobile_forward = pressed
+        "backward": mobile_backward = pressed
+        "left": mobile_left = pressed
+        "right": mobile_right = pressed
+        "jump": mobile_jump = pressed
+
+func _add_touch_action_button(root: Control, label_text: String, offset: Vector2, button_size: Vector2, placing: bool) -> void:
+    var button := Button.new()
+    button.text = label_text
+    button.custom_minimum_size = button_size
+    _style_touch_button(button, 15)
+    button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    button.offset_left = offset.x
+    button.offset_top = offset.y
+    button.offset_right = offset.x + button_size.x
+    button.offset_bottom = offset.y + button_size.y
+    button.pressed.connect(_interact_with_block.bind(placing))
+    root.add_child(button)
+
+func _create_first_person_arm() -> void:
+    var arm_root := Node3D.new()
+    arm_root.name = "FirstPersonRightArm"
+    arm_root.position = Vector3(0.48, -0.43, -0.72)
+    arm_root.rotation_degrees = Vector3(-8.0, -12.0, -24.0)
+    camera.add_child(arm_root)
+
+    var sleeve := MeshInstance3D.new()
+    var sleeve_mesh := BoxMesh.new()
+    sleeve_mesh.size = Vector3(0.19, 0.42, 0.19)
+    sleeve.mesh = sleeve_mesh
+    sleeve.position = Vector3(0.0, -0.02, 0.0)
+    var sleeve_material := StandardMaterial3D.new()
+    sleeve_material.albedo_color = Color(0.08, 0.38, 0.82)
+    sleeve_material.roughness = 1.0
+    sleeve.material_override = sleeve_material
+    sleeve.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    arm_root.add_child(sleeve)
+
+    var hand := MeshInstance3D.new()
+    var hand_mesh := BoxMesh.new()
+    hand_mesh.size = Vector3(0.19, 0.19, 0.19)
+    hand.mesh = hand_mesh
+    hand.position = Vector3(0.0, 0.27, -0.005)
+    var hand_material := StandardMaterial3D.new()
+    hand_material.albedo_color = Color(0.78, 0.56, 0.39)
+    hand_material.roughness = 1.0
+    hand.material_override = hand_material
+    hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    arm_root.add_child(hand)
 
 func _add_top_button(root: Control, label_text: String, action_name: String, right_offset: float) -> void:
     var button := Button.new()
@@ -228,13 +317,14 @@ func _interact_with_block(placing: bool) -> void:
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
         velocity.y -= 24.0 * delta
-    elif Input.is_action_just_pressed("jump"):
+    elif Input.is_action_just_pressed("jump") or mobile_jump:
         velocity.y = JUMP_VELOCITY
 
-    var input_vector := Vector2(
-        Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
-        Input.get_action_strength("move_backward") - Input.get_action_strength("move_forward")
-    ).normalized()
+    var right_strength := maxf(Input.get_action_strength("move_right"), 1.0 if mobile_right else 0.0)
+    var left_strength := maxf(Input.get_action_strength("move_left"), 1.0 if mobile_left else 0.0)
+    var forward_strength := maxf(Input.get_action_strength("move_forward"), 1.0 if mobile_forward else 0.0)
+    var backward_strength := maxf(Input.get_action_strength("move_backward"), 1.0 if mobile_backward else 0.0)
+    var input_vector := Vector2(right_strength - left_strength, backward_strength - forward_strength).normalized()
 
     var direction := (transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
     if direction.length() > 0.0:
