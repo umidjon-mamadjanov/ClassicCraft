@@ -28,6 +28,9 @@ func _setup_input_actions() -> void:
     _ensure_key_action("jump", KEY_SPACE)
     _ensure_key_action("save_world", KEY_F5)
     _ensure_key_action("load_world", KEY_F9)
+    _ensure_key_action("select_grass", KEY_1)
+    _ensure_key_action("select_dirt", KEY_2)
+    _ensure_key_action("select_stone", KEY_3)
     _ensure_mouse_action("break_block", MOUSE_BUTTON_LEFT)
     _ensure_mouse_action("place_block", MOUSE_BUTTON_RIGHT)
 
@@ -82,11 +85,31 @@ func _create_mobile_controls() -> void:
     _add_control_button(root, "S", "move_backward", Vector2(86, -66), false, BUTTON_SIZE)
     _add_control_button(root, "A", "move_left", Vector2(20, -130), false, BUTTON_SIZE)
     _add_control_button(root, "D", "move_right", Vector2(152, -130), false, BUTTON_SIZE)
+    _add_top_button(root, "GRASS", "select_grass", -330)
+    _add_top_button(root, "DIRT", "select_dirt", -220)
+    _add_top_button(root, "STONE", "select_stone", -110)
     _add_control_button(root, "SAVE", "save_world", Vector2(-150, -364), true, Vector2(104, 52))
     _add_control_button(root, "LOAD", "load_world", Vector2(-150, -302), true, Vector2(104, 52))
     _add_control_button(root, "BREAK", "break_block", Vector2(-150, -224), true, Vector2(104, 58))
     _add_control_button(root, "PLACE", "place_block", Vector2(-150, -154), true, Vector2(104, 58))
     _add_control_button(root, "JUMP", "jump", Vector2(-150, -84), true, Vector2(104, 58))
+
+func _add_top_button(root: Control, label_text: String, action_name: String, right_offset: float) -> void:
+    var button := Button.new()
+    button.text = label_text
+    button.custom_minimum_size = Vector2(100, 48)
+    button.add_theme_font_size_override("font_size", 13)
+    button.modulate = Color(1, 1, 1, 0.82)
+    button.focus_mode = Control.FOCUS_NONE
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+    button.offset_left = right_offset
+    button.offset_top = 18
+    button.offset_right = right_offset + 100
+    button.offset_bottom = 66
+    button.button_down.connect(func(): Input.action_press(action_name))
+    button.button_up.connect(func(): Input.action_release(action_name))
+    root.add_child(button)
 
 func _create_crosshair() -> void:
     var layer := CanvasLayer.new()
@@ -156,6 +179,12 @@ func _process(_delta: float) -> void:
     if Input.is_action_just_pressed("load_world"):
         if bool(world.call("load_world")):
             world.call("rebuild_world")
+    if Input.is_action_just_pressed("select_grass"):
+        world.call("set_selected_block", 1)
+    if Input.is_action_just_pressed("select_dirt"):
+        world.call("set_selected_block", 2)
+    if Input.is_action_just_pressed("select_stone"):
+        world.call("set_selected_block", 3)
     if Input.is_action_just_pressed("break_block"):
         _interact_with_block(false)
     if Input.is_action_just_pressed("place_block"):
