@@ -20,6 +20,8 @@ var mobile_backward := false
 var mobile_left := false
 var mobile_right := false
 var mobile_jump := false
+var active_mobile_touches: Dictionary = {}
+var look_touch_ids: Dictionary = {}
 
 func _ready() -> void:
     _setup_input_actions()
@@ -146,9 +148,7 @@ func _add_touch_hold_button(root: Control, label_text: String, offset: Vector2, 
     button.offset_top = offset.y
     button.offset_right = offset.x + button.custom_minimum_size.x
     button.offset_bottom = offset.y + button.custom_minimum_size.y
-    button.button_down.connect(_set_mobile_hold.bind(action, true))
-    button.button_up.connect(_set_mobile_hold.bind(action, false))
-    button.mouse_exited.connect(_set_mobile_hold.bind(action, false))
+    button.mouse_filter = Control.MOUSE_FILTER_IGNORE
     root.add_child(button)
 
 func _set_mobile_hold(action: String, pressed: bool) -> void:
@@ -158,6 +158,7 @@ func _set_mobile_hold(action: String, pressed: bool) -> void:
         "left": mobile_left = pressed
         "right": mobile_right = pressed
         "jump": mobile_jump = pressed
+        "break", "place": pass
 
 func _add_touch_action_button(root: Control, label_text: String, offset: Vector2, button_size: Vector2, placing: bool) -> void:
     var button := Button.new()
@@ -169,8 +170,7 @@ func _add_touch_action_button(root: Control, label_text: String, offset: Vector2
     button.offset_top = offset.y
     button.offset_right = offset.x + button_size.x
     button.offset_bottom = offset.y + button_size.y
-    button.pressed.connect(_interact_with_block.bind(placing))
-    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.mouse_filter = Control.MOUSE_FILTER_IGNORE
     root.add_child(button)
 
 func _create_first_person_arm() -> void:
@@ -265,10 +265,20 @@ func _add_control_button(root: Control, label_text: String, action_name: String,
     button.button_up.connect(func(): Input.action_release(action_name))
     root.add_child(button)
 
-func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-        _rotate_view(event.relative)
+func _input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch:
+        var touch := event as InputEventScreenTouch
+        if touch.pressed:
+            _begin_mobile_touch(touch.index, touch.position)
+        else:
+            _end_mobile_touch(touch.index)
+        get_viewport().set_input_as_handled()
     elif event is InputEventScreenDrag:
+        var drag := event as InputEventScreenDrag
+        if look_touch_ids.has(drag.index):
+            _rotate_view(drag.relative)
+            get_viewport().set_input_as_handled()
+    elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         _rotate_view(event.relative)
     elif event is InputEventMouseButton and event.pressed:
         if event.button_index == MOUSE_BUTTON_LEFT:
@@ -278,6 +288,58 @@ func _unhandled_input(event: InputEvent) -> void:
     elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
         _toggle_pause()
         get_viewport().set_input_as_handled()
+
+func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
+    if OS.get_name() != "Android" or game_paused:
+        return
+    var viewport_size := get_viewport().get_visible_rect().size
+    var action := _mobile_action_at(position, viewport_size)
+    if action.is_empty():
+        if position.x > viewport_size.x * 0.28 and position.x < viewport_size.x * 0.78 and position.y < viewport_size.y - 100.0:
+            look_touch_ids[touch_id] = true
+        return
+    active_mobile_touches[touch_id] = action
+    _set_mobile_hold(action, true)
+    if action == "break":
+        _interact_with_block(false)
+    elif action == "place":
+        _interact_with_block(true)
+    elif action.begins_with("hotbar_"):
+        _select_hotbar_slot(int(action.trim_prefix("hotbar_")))
+
+func _end_mobile_touch(touch_id: int) -> void:
+    look_touch_ids.erase(touch_id)
+    if active_mobile_touches.has(touch_id):
+        var action := str(active_mobile_touches[touch_id])
+        active_mobile_touches.erase(touch_id)
+        _set_mobile_hold(action, false)
+
+func _mobile_action_at(position: Vector2, viewport_size: Vector2) -> String:
+    var w := viewport_size.x
+    var h := viewport_size.y
+    # Rectangles mirror the visible controls; touch input is handled before GUI dispatch.
+    if Rect2(Vector2(92, h - 238), Vector2(88, 88)).has_point(position):
+        return "forward"
+    if Rect2(Vector2(92, h - 82), Vector2(88, 88)).has_point(position):
+        return "backward"
+    if Rect2(Vector2(20, h - 160), Vector2(88, 88)).has_point(position):
+        return "left"
+    if Rect2(Vector2(184, h - 160), Vector2(88, 88)).has_point(position):
+        return "right"
+    if Rect2(Vector2(w - 148, h - 260), Vector2(124, 68)).has_point(position):
+        return "break"
+    if Rect2(Vector2(w - 148, h - 184), Vector2(124, 68)).has_point(position):
+        return "place"
+    if Rect2(Vector2(w - 128, h - 104), Vector2(104, 104)).has_point(position):
+        return "jump"
+    var hotbar_left := w * 0.5 - 324.0
+    var hotbar_top := h - 68.0
+    for index in range(3):
+        var slot_rect := Rect2(Vector2(hotbar_left + float(index) * 77.0, hotbar_top), Vector2(72, 62))
+        if slot_rect.has_point(position):
+            return "hotbar_%d" % index
+    return ""
+
 
 func _rotate_view(relative: Vector2) -> void:
     rotate_y(-relative.x * LOOK_SENSITIVITY)
