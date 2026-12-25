@@ -1,7 +1,7 @@
 extends Node3D
 ## Offline, seed-based voxel world. Blocks are stored locally in memory and rendered by chunk.
 
-const WORLD_SIZE := 64
+const WORLD_SIZE := 32
 const WORLD_HEIGHT := 24
 const CHUNK_SIZE := 16
 const PLAYER_SCRIPT := preload("res://scripts/player.gd")
@@ -317,18 +317,8 @@ func place_block(hit_position: Vector3, hit_normal: Vector3, player_position: Ve
         return false
     if blocks.has(cell) or get_inventory_count(selected_block_type) <= 0:
         return false
-    # Prevent placing inside the player's capsule, but allow adjacent ground
-    # placement. A center-distance check was overly restrictive near the player.
-    var player_min := player_position + Vector3(-0.34, 0.0, -0.34)
-    var player_max := player_position + Vector3(0.34, 1.8, 0.34)
-    var block_min := Vector3(cell)
-    var block_max := block_min + Vector3.ONE
-    var overlaps_player := (
-        block_min.x < player_max.x and block_max.x > player_min.x
-        and block_min.y < player_max.y and block_max.y > player_min.y
-        and block_min.z < player_max.z and block_max.z > player_min.z
-    )
-    if overlaps_player:
+    var block_center := Vector3(cell) + Vector3(0.5, 0.5, 0.5)
+    if block_center.distance_to(player_position) < 1.15:
         return false
     blocks[cell] = selected_block_type
     var remaining := get_inventory_count(selected_block_type) - 1

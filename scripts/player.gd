@@ -23,7 +23,10 @@ var mobile_right := false
 var mobile_jump := false
 var touch_debug_label: Label
 var active_mobile_touches: Dictionary = {}
+var world_touch_states: Dictionary = {}
 var look_touch_ids: Dictionary = {}
+const MINE_HOLD_DELAY := 0.32
+const MINE_REPEAT_DELAY := 0.18
 var mobile_action_controls: Dictionary = {}
 
 func _ready() -> void:
@@ -118,8 +121,6 @@ func _create_mobile_controls() -> void:
     _add_touch_hold_button(root, "▼", Vector2(92, -86), "backward")
     _add_touch_hold_button(root, "◀", Vector2(0, -178), "left")
     _add_touch_hold_button(root, "▶", Vector2(184, -178), "right")
-    _add_touch_action_button(root, "BREAK", Vector2(-148, -260), Vector2(124, 68), false)
-    _add_touch_action_button(root, "PLACE", Vector2(-148, -184), Vector2(124, 68), true)
     _add_touch_hold_button(root, "▲", Vector2(-148, -104), "jump", true)
 
     var pause_button := Button.new()
@@ -356,6 +357,9 @@ func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
     if touch_debug_label != null:
         touch_debug_label.text = "Touch: %.0f, %.0f / %.0f x %.0f | Action: %s" % [position.x, position.y, viewport_size.x, viewport_size.y, action if not action.is_empty() else "NONE"]
     if action.is_empty():
+        # A touch on the 3D world is a Minecraft-style interaction:
+        # quick tap places; holding mines the targeted block.
+        world_touch_states[touch_id] = {"elapsed": 0.0, "mine_elapsed": 0.0, "mining": false}
         look_touch_ids[touch_id] = true
         return
     look_touch_ids.erase(touch_id)
@@ -365,10 +369,6 @@ func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
             _toggle_pause()
         "forward", "backward", "left", "right", "jump":
             _set_mobile_hold(action, true)
-        "break":
-            _interact_with_block(false)
-        "place":
-            _interact_with_block(true)
         "hotbar_0":
             _select_hotbar_slot(0)
         "hotbar_1":
@@ -378,6 +378,11 @@ func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
 
 func _end_mobile_touch(touch_id: int) -> void:
     look_touch_ids.erase(touch_id)
+    if world_touch_states.has(touch_id):
+        var state: Dictionary = world_touch_states[touch_id]
+        if not bool(state.get("mining", false)):
+            _interact_with_block(true)
+        world_touch_states.erase(touch_id)
     if active_mobile_touches.has(touch_id):
         var action := str(active_mobile_touches[touch_id])
         active_mobile_touches.erase(touch_id)
@@ -404,12 +409,8 @@ func _mobile_action_at(position: Vector2) -> String:
         if x >= 0.115 and x <= 0.19 and y >= 0.76 and y <= 0.92:
             return "right"
 
-    # Right action stack.
-    if x >= 0.88 and y >= 0.62:
-        if y <= 0.75:
-            return "break"
-        if y <= 0.86:
-            return "place"
+    # Jump button only. Other right-side screen areas remain world touch zones.
+    if x >= 0.88 and y >= 0.82:
         return "jump"
 
     # Three active hotbar slots, centred along the bottom edge.
@@ -426,12 +427,22 @@ func _rotate_view(relative: Vector2) -> void:
     pitch = clampf(pitch - relative.y * LOOK_SENSITIVITY, deg_to_rad(-85), deg_to_rad(85))
     camera.rotation.x = pitch
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
     if game_paused:
         if target_outline != null:
             target_outline.visible = false
         return
     _update_target_outline()
+    for touch_id in world_touch_states.keys():
+        var state: Dictionary = world_touch_states[touch_id]
+        state["elapsed"] = float(state.get("elapsed", 0.0)) + delta
+        if float(state["elapsed"]) >= MINE_HOLD_DELAY:
+            state["mining"] = true
+            state["mine_elapsed"] = float(state.get("mine_elapsed", 0.0)) + delta
+            if float(state["mine_elapsed"]) >= MINE_REPEAT_DELAY:
+                _interact_with_block(false)
+                state["mine_elapsed"] = 0.0
+        world_touch_states[touch_id] = state
     var world: Node = get_parent()
     if Input.is_action_just_pressed("save_world"):
         world.call("save_world")
