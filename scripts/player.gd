@@ -345,18 +345,23 @@ func _mobile_action_at(position: Vector2) -> String:
     # Android may report touch coordinates in a scaled viewport on some devices.
     # Normalized fallback regions keep controls usable across aspect ratios.
     if position.y >= height * 0.64:
-        if position.x <= width * 0.19:
-            if position.y <= height * 0.78:
-                return "forward"
-            return "left"
-        if position.x <= width * 0.19 and position.y >= height * 0.84:
-            return "backward"
-        if position.x <= width * 0.23 and position.y >= height * 0.82:
-            return "backward"
-        if position.x >= width * 0.88:
-            if position.y <= height * 0.78:
+        # Left D-pad: up/down share the centre column; left/right use side columns.
+        if position.x <= width * 0.20:
+            if position.x >= width * 0.045 and position.x <= width * 0.15:
+                if position.y <= height * 0.79:
+                    return "forward"
+                if position.y >= height * 0.86:
+                    return "backward"
+            elif position.y >= height * 0.75 and position.y <= height * 0.93:
+                if position.x < width * 0.075:
+                    return "left"
+                if position.x >= width * 0.12:
+                    return "right"
+        # Right-side action stack.
+        if position.x >= width * 0.87:
+            if position.y <= height * 0.76:
                 return "break"
-            if position.y <= height * 0.89:
+            if position.y <= height * 0.86:
                 return "place"
             return "jump"
     return ""
