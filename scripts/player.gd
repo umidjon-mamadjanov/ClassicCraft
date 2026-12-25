@@ -115,7 +115,8 @@ func _create_mobile_controls() -> void:
     pause_button.offset_right = 72
     pause_button.offset_bottom = 66
     _style_touch_button(pause_button, 18)
-    pause_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
+    pause_button.pressed.connect(_toggle_pause)
     mobile_action_controls["pause"] = pause_button
     root.add_child(pause_button)
 
@@ -150,7 +151,9 @@ func _add_touch_hold_button(root: Control, label_text: String, offset: Vector2, 
     button.offset_top = offset.y
     button.offset_right = offset.x + button.custom_minimum_size.x
     button.offset_bottom = offset.y + button.custom_minimum_size.y
-    button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.button_down.connect(_set_mobile_hold.bind(action, true))
+    button.button_up.connect(_set_mobile_hold.bind(action, false))
     mobile_action_controls[action] = button
     root.add_child(button)
 
@@ -173,8 +176,9 @@ func _add_touch_action_button(root: Control, label_text: String, offset: Vector2
     button.offset_top = offset.y
     button.offset_right = offset.x + button_size.x
     button.offset_bottom = offset.y + button_size.y
-    button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
     var action := "place" if placing else "break"
+    button.pressed.connect(_interact_with_block.bind(placing))
     mobile_action_controls[action] = button
     root.add_child(button)
 
@@ -270,19 +274,20 @@ func _add_control_button(root: Control, label_text: String, action_name: String,
     button.button_up.connect(func(): Input.action_release(action_name))
     root.add_child(button)
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
+    # GUI buttons consume their own touch events first. Only unhandled touches
+    # on the free gameplay area are used for camera look.
     if event is InputEventScreenTouch:
         var touch := event as InputEventScreenTouch
         if touch.pressed:
-            _begin_mobile_touch(touch.index, touch.position)
+            if OS.get_name() == "Android" and not game_paused:
+                look_touch_ids[touch.index] = true
         else:
-            _end_mobile_touch(touch.index)
-        get_viewport().set_input_as_handled()
+            look_touch_ids.erase(touch.index)
     elif event is InputEventScreenDrag:
         var drag := event as InputEventScreenDrag
         if look_touch_ids.has(drag.index):
             _rotate_view(drag.relative)
-            get_viewport().set_input_as_handled()
     elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         _rotate_view(event.relative)
     elif event is InputEventMouseButton and event.pressed:
