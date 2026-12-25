@@ -20,6 +20,7 @@ var mobile_backward := false
 var mobile_left := false
 var mobile_right := false
 var mobile_jump := false
+var touch_debug_label: Label
 var active_mobile_touches: Dictionary = {}
 var look_touch_ids: Dictionary = {}
 var mobile_action_controls: Dictionary = {}
@@ -97,6 +98,20 @@ func _create_mobile_controls() -> void:
     root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     mobile_ui.add_child(root)
+
+    touch_debug_label = Label.new()
+    touch_debug_label.name = "TouchDiagnostics"
+    touch_debug_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+    touch_debug_label.offset_left = 84
+    touch_debug_label.offset_top = 16
+    touch_debug_label.offset_right = 560
+    touch_debug_label.offset_bottom = 88
+    touch_debug_label.add_theme_font_size_override("font_size", 18)
+    touch_debug_label.add_theme_color_override("font_color", Color.WHITE)
+    touch_debug_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+    touch_debug_label.add_theme_constant_override("shadow_offset_x", 2)
+    touch_debug_label.add_theme_constant_override("shadow_offset_y", 2)
+    root.add_child(touch_debug_label)
 
     _add_touch_hold_button(root, "▲", Vector2(92, -270), "forward")
     _add_touch_hold_button(root, "▼", Vector2(92, -86), "backward")
@@ -304,6 +319,9 @@ func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
     if game_paused:
         return
     var action := _mobile_action_at(position)
+    var viewport_size := get_viewport().get_visible_rect().size
+    if touch_debug_label != null:
+        touch_debug_label.text = "Touch: %.0f, %.0f / %.0f x %.0f | Action: %s" % [position.x, position.y, viewport_size.x, viewport_size.y, action if not action.is_empty() else "NONE"]
     if action.is_empty():
         look_touch_ids[touch_id] = true
         return
