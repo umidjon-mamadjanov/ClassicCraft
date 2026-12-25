@@ -327,7 +327,10 @@ func _mobile_action_at(position: Vector2) -> String:
         var action := str(action_variant)
         var control: Control = mobile_action_controls[action]
         if is_instance_valid(control) and control.is_visible_in_tree():
-            if control.get_global_rect().has_point(position):
+            # CanvasLayer controls need the canvas transform included when
+            # comparing their local UI rect with InputEventScreenTouch.
+            var local_touch := control.get_global_transform_with_canvas().affine_inverse() * position
+            if Rect2(Vector2.ZERO, control.size).has_point(local_touch):
                 return action
     return ""
 
