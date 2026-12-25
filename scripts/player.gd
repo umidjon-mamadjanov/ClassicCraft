@@ -84,7 +84,6 @@ func _create_camera() -> void:
     block_ray.name = "BlockRay"
     block_ray.target_position = Vector3(0, 0, -6)
     block_ray.collision_mask = 1
-    block_ray.add_exception(self)
     block_ray.enabled = true
     camera.add_child(block_ray)
     _create_first_person_arm()
@@ -466,16 +465,6 @@ func _physics_process(delta: float) -> void:
         velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED)
 
     move_and_slide()
-    if touch_debug_label != null and OS.get_name() == "Android":
-        var collision_name := "none"
-        if get_slide_collision_count() > 0:
-            var hit := get_slide_collision(0)
-            if hit.get_collider() != null:
-                collision_name = str(hit.get_collider().name)
-        touch_debug_label.text = "Pos: %.2f,%.2f,%.2f | Vel: %.1f,%.1f,%.1f | Floor:%s Hit:%s" % [
-            global_position.x, global_position.y, global_position.z,
-            velocity.x, velocity.y, velocity.z, str(is_on_floor()), collision_name
-        ]
 
 func _create_pause_menu() -> void:
     pause_layer = CanvasLayer.new()

@@ -197,10 +197,26 @@ func _rebuild_chunk(chunk_coord: Vector2i) -> void:
     body.name = "TerrainCollision"
     body.collision_layer = 1
     body.collision_mask = 1
-    var collision := CollisionShape3D.new()
-    collision.shape = mesh.create_trimesh_shape()
-    body.add_child(collision)
     chunk_root.add_child(body)
+
+    # Use stable box colliders for each solid terrain column. The rendered
+    # triangle mesh remains visual-only; this avoids mobile trimesh floor
+    # tunnelling and gives CharacterBody3D a continuous walkable surface.
+    for x in range(origin_x, mini(origin_x + CHUNK_SIZE, WORLD_SIZE)):
+        for z in range(origin_z, mini(origin_z + CHUNK_SIZE, WORLD_SIZE)):
+            var top_y := -1
+            for y in range(WORLD_HEIGHT - 1, -1, -1):
+                if blocks.has(Vector3i(x, y, z)):
+                    top_y = y
+                    break
+            if top_y < 0:
+                continue
+            var column_shape := BoxShape3D.new()
+            column_shape.size = Vector3(1.0, float(top_y + 1), 1.0)
+            var column_collision := CollisionShape3D.new()
+            column_collision.shape = column_shape
+            column_collision.position = Vector3(float(x) + 0.5, float(top_y + 1) * 0.5, float(z) + 0.5)
+            body.add_child(column_collision)
 
     chunk_nodes[chunk_coord] = chunk_root
 
