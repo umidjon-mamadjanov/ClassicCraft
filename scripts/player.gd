@@ -274,20 +274,21 @@ func _add_control_button(root: Control, label_text: String, action_name: String,
     button.button_up.connect(func(): Input.action_release(action_name))
     root.add_child(button)
 
-func _unhandled_input(event: InputEvent) -> void:
-    # GUI buttons consume their own touch events first. Only unhandled touches
-    # on the free gameplay area are used for camera look.
-    if event is InputEventScreenTouch:
+func _input(event: InputEvent) -> void:
+    # Android controls are handled here directly. This avoids depending on
+    # Control GUI button dispatch, which was unreliable on the target device.
+    if event is InputEventScreenTouch and OS.get_name() == "Android":
         var touch := event as InputEventScreenTouch
         if touch.pressed:
-            if OS.get_name() == "Android" and not game_paused:
-                look_touch_ids[touch.index] = true
+            _begin_mobile_touch(touch.index, touch.position)
         else:
-            look_touch_ids.erase(touch.index)
-    elif event is InputEventScreenDrag:
+            _end_mobile_touch(touch.index)
+        get_viewport().set_input_as_handled()
+    elif event is InputEventScreenDrag and OS.get_name() == "Android":
         var drag := event as InputEventScreenDrag
         if look_touch_ids.has(drag.index):
             _rotate_view(drag.relative)
+            get_viewport().set_input_as_handled()
     elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         _rotate_view(event.relative)
     elif event is InputEventMouseButton and event.pressed:
@@ -300,23 +301,29 @@ func _unhandled_input(event: InputEvent) -> void:
         get_viewport().set_input_as_handled()
 
 func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
-    if OS.get_name() != "Android" or game_paused:
+    if game_paused:
         return
     var action := _mobile_action_at(position)
     if action.is_empty():
-        # Any free area of the screen can control the camera, including the left half.
         look_touch_ids[touch_id] = true
         return
+    look_touch_ids.erase(touch_id)
     active_mobile_touches[touch_id] = action
-    _set_mobile_hold(action, true)
-    if action == "break":
-        _interact_with_block(false)
-    elif action == "place":
-        _interact_with_block(true)
-    elif action == "pause":
-        _toggle_pause()
-    elif action.begins_with("hotbar_"):
-        _select_hotbar_slot(int(action.trim_prefix("hotbar_")))
+    match action:
+        "pause":
+            _toggle_pause()
+        "forward", "backward", "left", "right", "jump":
+            _set_mobile_hold(action, true)
+        "break":
+            _interact_with_block(false)
+        "place":
+            _interact_with_block(true)
+        "hotbar_0":
+            _select_hotbar_slot(0)
+        "hotbar_1":
+            _select_hotbar_slot(1)
+        "hotbar_2":
+            _select_hotbar_slot(2)
 
 func _end_mobile_touch(touch_id: int) -> void:
     look_touch_ids.erase(touch_id)
@@ -326,51 +333,42 @@ func _end_mobile_touch(touch_id: int) -> void:
         _set_mobile_hold(action, false)
 
 func _mobile_action_at(position: Vector2) -> String:
-    # Touch positions are viewport coordinates. First test actual screen-space
-    # rectangles, then a forgiving fallback for Android density/viewport scaling.
-    var viewport_size := get_viewport().get_visible_rect().size
-    var width := viewport_size.x
-    var height := viewport_size.y
+    var size := get_viewport().get_visible_rect().size
+    var x := position.x / maxf(size.x, 1.0)
+    var y := position.y / maxf(size.y, 1.0)
 
-    # The pause button is the top-left fixed control.
-    if Rect2(Vector2(18, 18), Vector2(54, 48)).grow(18).has_point(position):
+    # Pause, matching the working top-left screen location.
+    if x <= 0.075 and y <= 0.13:
         return "pause"
 
-    # Test the controls' transformed screen rectangles with a generous hit margin.
-    for action_variant in mobile_action_controls.keys():
-        var action := str(action_variant)
-        if action == "pause":
-            continue
-        var control: Control = mobile_action_controls[action]
-        if is_instance_valid(control) and control.is_visible_in_tree():
-            var screen_rect := control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
-            if screen_rect.grow(24.0).has_point(position):
-                return action
+    # Left D-pad: four separate normalized hit zones.
+    if x <= 0.18 and y >= 0.64:
+        if x >= 0.055 and x <= 0.125:
+            if y <= 0.80:
+                return "forward"
+            if y >= 0.86:
+                return "backward"
+        if x <= 0.07 and y >= 0.76 and y <= 0.92:
+            return "left"
+        if x >= 0.115 and x <= 0.19 and y >= 0.76 and y <= 0.92:
+            return "right"
 
-    # Android may report touch coordinates in a scaled viewport on some devices.
-    # Normalized fallback regions keep controls usable across aspect ratios.
-    if position.y >= height * 0.64:
-        # Left D-pad: up/down share the centre column; left/right use side columns.
-        if position.x <= width * 0.20:
-            if position.x >= width * 0.045 and position.x <= width * 0.15:
-                if position.y <= height * 0.79:
-                    return "forward"
-                if position.y >= height * 0.86:
-                    return "backward"
-            elif position.y >= height * 0.75 and position.y <= height * 0.93:
-                if position.x < width * 0.075:
-                    return "left"
-                if position.x >= width * 0.12:
-                    return "right"
-        # Right-side action stack.
-        if position.x >= width * 0.87:
-            if position.y <= height * 0.76:
-                return "break"
-            if position.y <= height * 0.86:
-                return "place"
-            return "jump"
+    # Right action stack.
+    if x >= 0.88 and y >= 0.62:
+        if y <= 0.75:
+            return "break"
+        if y <= 0.86:
+            return "place"
+        return "jump"
+
+    # Three active hotbar slots, centred along the bottom edge.
+    if x >= 0.29 and x <= 0.45 and y >= 0.90:
+        return "hotbar_0"
+    if x > 0.45 and x <= 0.50 and y >= 0.90:
+        return "hotbar_1"
+    if x > 0.50 and x <= 0.56 and y >= 0.90:
+        return "hotbar_2"
     return ""
-
 
 func _rotate_view(relative: Vector2) -> void:
     rotate_y(-relative.x * LOOK_SENSITIVITY)
