@@ -173,13 +173,31 @@ func _add_touch_hold_button(root: Control, label_text: String, offset: Vector2, 
     root.add_child(button)
 
 func _set_mobile_hold(action: String, pressed: bool) -> void:
+    # Drive the same InputMap actions used by keyboard controls. This keeps
+    # mobile movement on the engine's standard input path.
+    var input_action := ""
     match action:
-        "forward": mobile_forward = pressed
-        "backward": mobile_backward = pressed
-        "left": mobile_left = pressed
-        "right": mobile_right = pressed
-        "jump": mobile_jump = pressed
-        "break", "place": pass
+        "forward":
+            mobile_forward = pressed
+            input_action = "move_forward"
+        "backward":
+            mobile_backward = pressed
+            input_action = "move_backward"
+        "left":
+            mobile_left = pressed
+            input_action = "move_left"
+        "right":
+            mobile_right = pressed
+            input_action = "move_right"
+        "jump":
+            mobile_jump = pressed
+            input_action = "jump"
+        _:
+            return
+    if pressed:
+        Input.action_press(input_action)
+    else:
+        Input.action_release(input_action)
 
 func _add_touch_action_button(root: Control, label_text: String, offset: Vector2, button_size: Vector2, placing: bool) -> void:
     var button := Button.new()
