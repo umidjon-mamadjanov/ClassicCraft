@@ -10,6 +10,7 @@ var camera: Camera3D
 var pitch := 0.0
 var mobile_ui: CanvasLayer
 var block_ray: RayCast3D
+var target_outline: MeshInstance3D
 var pause_layer: CanvasLayer
 var pause_status: Label
 var game_paused := false
@@ -31,7 +32,7 @@ func _ready() -> void:
     _create_camera()
     _create_mobile_controls()
     _create_hotbar()
-    _create_crosshair()
+    _create_target_outline()
     _create_pause_menu()
     if OS.get_name() != "Android":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -264,22 +265,36 @@ func _add_top_button(root: Control, label_text: String, action_name: String, rig
     button.button_up.connect(func(): Input.action_release(action_name))
     root.add_child(button)
 
-func _create_crosshair() -> void:
-    var layer := CanvasLayer.new()
-    layer.name = "Crosshair"
-    add_child(layer)
-    var horizontal := ColorRect.new()
-    horizontal.color = Color(1, 1, 1, 0.9)
-    horizontal.size = Vector2(12, 2)
-    horizontal.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(6, 1)
-    horizontal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    layer.add_child(horizontal)
-    var vertical := ColorRect.new()
-    vertical.color = Color(1, 1, 1, 0.9)
-    vertical.size = Vector2(2, 12)
-    vertical.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(1, 6)
-    vertical.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    layer.add_child(vertical)
+func _create_target_outline() -> void:
+    # Minecraft-style target: a thin wireframe around the block being aimed at.
+    target_outline = MeshInstance3D.new()
+    target_outline.name = "TargetBlockOutline"
+    var outline_mesh := BoxMesh.new()
+    outline_mesh.size = Vector3.ONE * 1.006
+    target_outline.mesh = outline_mesh
+    var outline_material := StandardMaterial3D.new()
+    outline_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    outline_material.albedo_color = Color(0.05, 0.05, 0.05, 0.92)
+    outline_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    outline_material.wireframe = true
+    outline_material.no_depth_test = false
+    target_outline.material_override = outline_material
+    target_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    target_outline.visible = false
+    get_parent().add_child(target_outline)
+
+func _update_target_outline() -> void:
+    if target_outline == null or block_ray == null:
+        return
+    block_ray.force_raycast_update()
+    if not block_ray.is_colliding():
+        target_outline.visible = false
+        return
+    var hit_position := block_ray.get_collision_point()
+    var hit_normal := block_ray.get_collision_normal()
+    var target_cell := Vector3i((hit_position - hit_normal * 0.01).floor())
+    target_outline.global_position = Vector3(target_cell) + Vector3(0.5, 0.5, 0.5)
+    target_outline.visible = true
 
 func _add_control_button(root: Control, label_text: String, action_name: String, offset: Vector2, right_side: bool, button_size: Vector2) -> void:
     var button := Button.new()
@@ -413,7 +428,10 @@ func _rotate_view(relative: Vector2) -> void:
 
 func _process(_delta: float) -> void:
     if game_paused:
+        if target_outline != null:
+            target_outline.visible = false
         return
+    _update_target_outline()
     var world: Node = get_parent()
     if Input.is_action_just_pressed("save_world"):
         world.call("save_world")
