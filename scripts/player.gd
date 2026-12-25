@@ -10,7 +10,9 @@ var camera: Camera3D
 var pitch := 0.0
 var mobile_ui: CanvasLayer
 var block_ray: RayCast3D
-var target_outline: MeshInstance3D
+var hand_arm: Node3D
+var hand_base_rotation := Vector3.ZERO
+var hand_tween: Tween
 var pause_layer: CanvasLayer
 var pause_status: Label
 var game_paused := false
@@ -25,7 +27,8 @@ var touch_debug_label: Label
 var active_mobile_touches: Dictionary = {}
 var world_touch_states: Dictionary = {}
 var look_touch_ids: Dictionary = {}
-const MINE_HOLD_DELAY := 0.32
+const MINE_HOLD_DELAY := 0.50
+const LOOK_CANCEL_DISTANCE := 12.0
 const MINE_REPEAT_DELAY := 0.18
 var mobile_action_controls: Dictionary = {}
 
@@ -35,7 +38,6 @@ func _ready() -> void:
     _create_camera()
     _create_mobile_controls()
     _create_hotbar()
-    _create_target_outline()
     _create_pause_menu()
     if OS.get_name() != "Android":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -218,10 +220,12 @@ func _add_touch_action_button(root: Control, label_text: String, offset: Vector2
     root.add_child(button)
 
 func _create_first_person_arm() -> void:
-    var arm_root := Node3D.new()
+    hand_arm = Node3D.new()
+    var arm_root := hand_arm
     arm_root.name = "FirstPersonRightArm"
     arm_root.position = Vector3(0.52, -0.57, -0.92)
     arm_root.rotation_degrees = Vector3(0.0, -4.0, -9.0)
+    hand_base_rotation = arm_root.rotation_degrees
     arm_root.scale = Vector3(0.72, 0.72, 0.72)
     camera.add_child(arm_root)
 
@@ -266,37 +270,6 @@ func _add_top_button(root: Control, label_text: String, action_name: String, rig
     button.button_up.connect(func(): Input.action_release(action_name))
     root.add_child(button)
 
-func _create_target_outline() -> void:
-    # Minecraft-style target: a thin wireframe around the block being aimed at.
-    target_outline = MeshInstance3D.new()
-    target_outline.name = "TargetBlockOutline"
-    var outline_mesh := BoxMesh.new()
-    outline_mesh.size = Vector3.ONE * 1.006
-    target_outline.mesh = outline_mesh
-    var outline_material := StandardMaterial3D.new()
-    outline_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    outline_material.albedo_color = Color(0.05, 0.05, 0.05, 0.92)
-    outline_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    outline_material.wireframe = true
-    outline_material.no_depth_test = false
-    target_outline.material_override = outline_material
-    target_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    target_outline.visible = false
-    get_parent().add_child(target_outline)
-
-func _update_target_outline() -> void:
-    if target_outline == null or block_ray == null:
-        return
-    block_ray.force_raycast_update()
-    if not block_ray.is_colliding():
-        target_outline.visible = false
-        return
-    var hit_position := block_ray.get_collision_point()
-    var hit_normal := block_ray.get_collision_normal()
-    var target_cell := Vector3i((hit_position - hit_normal * 0.01).floor())
-    target_outline.global_position = Vector3(target_cell) + Vector3(0.5, 0.5, 0.5)
-    target_outline.visible = true
-
 func _add_control_button(root: Control, label_text: String, action_name: String, offset: Vector2, right_side: bool, button_size: Vector2) -> void:
     var button := Button.new()
     button.text = label_text
@@ -336,6 +309,13 @@ func _input(event: InputEvent) -> void:
     elif event is InputEventScreenDrag and OS.get_name() == "Android":
         var drag := event as InputEventScreenDrag
         if look_touch_ids.has(drag.index):
+            if world_touch_states.has(drag.index):
+                var state: Dictionary = world_touch_states[drag.index]
+                state["look_distance"] = float(state.get("look_distance", 0.0)) + drag.relative.length()
+                if float(state["look_distance"]) >= LOOK_CANCEL_DISTANCE:
+                    state["moved_camera"] = true
+                    state["mining"] = false
+                world_touch_states[drag.index] = state
             _rotate_view(drag.relative)
             get_viewport().set_input_as_handled()
     elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -359,7 +339,7 @@ func _begin_mobile_touch(touch_id: int, position: Vector2) -> void:
     if action.is_empty():
         # A touch on the 3D world is a Minecraft-style interaction:
         # quick tap places; holding mines the targeted block.
-        world_touch_states[touch_id] = {"elapsed": 0.0, "mine_elapsed": 0.0, "mining": false}
+        world_touch_states[touch_id] = {"elapsed": 0.0, "mine_elapsed": 0.0, "mining": false, "look_distance": 0.0, "moved_camera": false}
         look_touch_ids[touch_id] = true
         return
     look_touch_ids.erase(touch_id)
@@ -380,7 +360,7 @@ func _end_mobile_touch(touch_id: int) -> void:
     look_touch_ids.erase(touch_id)
     if world_touch_states.has(touch_id):
         var state: Dictionary = world_touch_states[touch_id]
-        if not bool(state.get("mining", false)):
+        if not bool(state.get("mining", false)) and not bool(state.get("moved_camera", false)):
             _interact_with_block(true)
         world_touch_states.erase(touch_id)
     if active_mobile_touches.has(touch_id):
@@ -429,19 +409,17 @@ func _rotate_view(relative: Vector2) -> void:
 
 func _process(delta: float) -> void:
     if game_paused:
-        if target_outline != null:
-            target_outline.visible = false
         return
-    _update_target_outline()
     for touch_id in world_touch_states.keys():
         var state: Dictionary = world_touch_states[touch_id]
-        state["elapsed"] = float(state.get("elapsed", 0.0)) + delta
-        if float(state["elapsed"]) >= MINE_HOLD_DELAY:
-            state["mining"] = true
-            state["mine_elapsed"] = float(state.get("mine_elapsed", 0.0)) + delta
-            if float(state["mine_elapsed"]) >= MINE_REPEAT_DELAY:
-                _interact_with_block(false)
-                state["mine_elapsed"] = 0.0
+        if not bool(state.get("moved_camera", false)):
+            state["elapsed"] = float(state.get("elapsed", 0.0)) + delta
+            if float(state["elapsed"]) >= MINE_HOLD_DELAY:
+                state["mining"] = true
+                state["mine_elapsed"] = float(state.get("mine_elapsed", 0.0)) + delta
+                if float(state["mine_elapsed"]) >= MINE_REPEAT_DELAY:
+                    _interact_with_block(false)
+                    state["mine_elapsed"] = 0.0
         world_touch_states[touch_id] = state
     var world: Node = get_parent()
     if Input.is_action_just_pressed("save_world"):
@@ -468,10 +446,25 @@ func _interact_with_block(placing: bool) -> void:
     var hit_normal := block_ray.get_collision_normal()
     var world: Node = get_parent()
     if placing:
-        world.call("place_block", hit_position, hit_normal, global_position)
+        var placed := bool(world.call("place_block", hit_position, hit_normal, global_position))
+        if placed:
+            _animate_hand_action(true)
     else:
-        world.call("break_block", hit_position, hit_normal)
+        var broken := int(world.call("break_block", hit_position, hit_normal))
+        if broken != 0:
+            _animate_hand_action(false)
     _update_hotbar_selection()
+
+func _animate_hand_action(placing: bool) -> void:
+    if hand_arm == null:
+        return
+    if hand_tween != null and hand_tween.is_running():
+        hand_tween.kill()
+    hand_arm.rotation_degrees = hand_base_rotation
+    hand_tween = create_tween()
+    var swing := Vector3(-48.0 if placing else 38.0, -4.0, -9.0)
+    hand_tween.tween_property(hand_arm, "rotation_degrees", swing, 0.09)
+    hand_tween.tween_property(hand_arm, "rotation_degrees", hand_base_rotation, 0.16)
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
