@@ -467,9 +467,14 @@ func _physics_process(delta: float) -> void:
 
     move_and_slide()
     if touch_debug_label != null and OS.get_name() == "Android":
-        touch_debug_label.text = "Move:%s Vel: %.1f,%.1f,%.1f Floor:%s" % [
-            str(mobile_forward or mobile_backward or mobile_left or mobile_right),
-            velocity.x, velocity.y, velocity.z, str(is_on_floor())
+        var collision_name := "none"
+        if get_slide_collision_count() > 0:
+            var hit := get_slide_collision(0)
+            if hit.get_collider() != null:
+                collision_name = str(hit.get_collider().name)
+        touch_debug_label.text = "Pos: %.2f,%.2f,%.2f | Vel: %.1f,%.1f,%.1f | Floor:%s Hit:%s" % [
+            global_position.x, global_position.y, global_position.z,
+            velocity.x, velocity.y, velocity.z, str(is_on_floor()), collision_name
         ]
 
 func _create_pause_menu() -> void:
