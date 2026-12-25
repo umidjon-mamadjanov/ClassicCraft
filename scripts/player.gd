@@ -321,18 +321,46 @@ func _end_mobile_touch(touch_id: int) -> void:
         _set_mobile_hold(action, false)
 
 func _mobile_action_at(position: Vector2) -> String:
-    # Resolve touch hitboxes from the actual rendered controls. This avoids
-    # hard-coded coordinate drift on Android devices with different aspect ratios.
+    # Touch positions are viewport coordinates. First test actual screen-space
+    # rectangles, then a forgiving fallback for Android density/viewport scaling.
+    var viewport_size := get_viewport().get_visible_rect().size
+    var width := viewport_size.x
+    var height := viewport_size.y
+
+    # The pause button is the top-left fixed control.
+    if Rect2(Vector2(18, 18), Vector2(54, 48)).grow(18).has_point(position):
+        return "pause"
+
+    # Test the controls' transformed screen rectangles with a generous hit margin.
     for action_variant in mobile_action_controls.keys():
         var action := str(action_variant)
+        if action == "pause":
+            continue
         var control: Control = mobile_action_controls[action]
         if is_instance_valid(control) and control.is_visible_in_tree():
-            # CanvasLayer controls need the canvas transform included when
-            # comparing their local UI rect with InputEventScreenTouch.
-            var local_touch := control.get_global_transform_with_canvas().affine_inverse() * position
-            if Rect2(Vector2.ZERO, control.size).has_point(local_touch):
+            var screen_rect := control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
+            if screen_rect.grow(24.0).has_point(position):
                 return action
+
+    # Android may report touch coordinates in a scaled viewport on some devices.
+    # Normalized fallback regions keep controls usable across aspect ratios.
+    if position.y >= height * 0.64:
+        if position.x <= width * 0.19:
+            if position.y <= height * 0.78:
+                return "forward"
+            return "left"
+        if position.x <= width * 0.19 and position.y >= height * 0.84:
+            return "backward"
+        if position.x <= width * 0.23 and position.y >= height * 0.82:
+            return "backward"
+        if position.x >= width * 0.88:
+            if position.y <= height * 0.78:
+                return "break"
+            if position.y <= height * 0.89:
+                return "place"
+            return "jump"
     return ""
+
 
 func _rotate_view(relative: Vector2) -> void:
     rotate_y(-relative.x * LOOK_SENSITIVITY)
